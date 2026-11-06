@@ -1,0 +1,31 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+node_modules/
+.next/
+data/videos/
+data/audio/
+data/renders/
+backend/ai_settings.json
+backend/transcription_settings.json
+
+# hasil build .app
+dist/
+.build-app/
+scripts/out/
+
+# media hasil proses (jangan masuk repo)
+data/captures/
+
+# file backup / snapshot lama
+*.bak
+*.bak-*
+*.backup
+*.backup-*
+*.before-*
+backups/
+donlot claude/
+
+# macOS
+.DS_Store
