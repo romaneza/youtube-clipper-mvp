@@ -81,6 +81,9 @@ export default function ObsPage() {
   const [sourceLabel, setSourceLabel] = useState("");
   const [sourceIcon, setSourceIcon] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [audioOffset, setAudioOffset] = useState(0);
+  const [shiftBusy, setShiftBusy] = useState(false);
+  const [shiftResult, setShiftResult] = useState(null);
 
   const [windows, setWindows] = useState([]);
   const [windowsBusy, setWindowsBusy] = useState(false);
@@ -132,6 +135,8 @@ export default function ObsPage() {
     setClip(null);
     setRendered(null);
     setError("");
+    setAudioOffset(0);
+    setShiftResult(null);
   }
 
   async function loadWindows() {
@@ -310,7 +315,7 @@ export default function ObsPage() {
       const res = await fetch(`${API}/api/obs/clip`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: selected.name, start: inPoint, end: outPoint }),
+        body: JSON.stringify({ name: selected.name, start: inPoint, end: outPoint, audio_offset: audioOffset }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Gagal membuat klip.");
@@ -319,6 +324,28 @@ export default function ObsPage() {
       setError(err.message || "Gagal membuat klip.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function shiftAudio() {
+    if (!selected || !audioOffset) return;
+    setError("");
+    setShiftBusy(true);
+    setShiftResult(null);
+    try {
+      const res = await fetch(`${API}/api/obs/shift-audio`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: selected.name, offset: audioOffset }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Gagal menggeser audio.");
+      setShiftResult(data);
+      await loadList();
+    } catch (err) {
+      setError(err.message || "Gagal menggeser audio.");
+    } finally {
+      setShiftBusy(false);
     }
   }
 
@@ -712,6 +739,34 @@ export default function ObsPage() {
                     {busy ? "Memotong…" : "Potong mentah"}
                   </button>
                 </div>
+
+                <div className={s.markRow}>
+                  <label className={s.audioShiftLabel}>
+                    Geser audio (detik)
+                    <input
+                      className={s.audioShiftInput}
+                      type="number"
+                      step={0.05}
+                      value={audioOffset}
+                      onChange={(e) => setAudioOffset(Number(e.target.value) || 0)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={s.btn}
+                    onClick={shiftAudio}
+                    disabled={shiftBusy || !audioOffset}
+                    title="Nilai positif menunda audio, negatif memajukannya. File baru dibuat di daftar rekaman."
+                  >
+                    {shiftBusy ? "Menggeser…" : "Simpan audio tergeser"}
+                  </button>
+                </div>
+
+                {shiftResult && (
+                  <div className={s.cardHint}>
+                    Tersimpan · {shiftResult.name} (audio {shiftResult.offset > 0 ? "+" : ""}{shiftResult.offset}s)
+                  </div>
+                )}
 
                 {error && <div className={s.error}>{error}</div>}
 

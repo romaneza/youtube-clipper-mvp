@@ -13,7 +13,6 @@ import ScreenCaptureKit
 import AppKit
 import CoreMedia
 import CoreGraphics
-import AudioToolbox
 
 func emit(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object),
@@ -93,12 +92,6 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private var screenCallbacks = 0
     private var emptyBuffers = 0
     private var audioCallbacks = 0
-    // Video dan audio diberi nomor frame sendiri-sendiri supaya PTS-nya linier.
-    // PTS asli dari SCK tidak selalu rapi (frame video bisa datang mundur/duplikat),
-    // dan PTS audio di sini pecahan dengan timescale 1e9 yang perlu dibulatkan.
-    private var videoFrameIndex: Int64 = 0
-    private var audioSampleBase: Int64 = 0
-    private let videoTimescale: CMTimeScale = 600
 
     init(window: SCWindow, outURL: URL, fps: Int, audio: Bool, flags: StopFlag) throws {
         self.outURL = outURL
@@ -233,19 +226,18 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         return CMTimeSubtract(pts, start)
     }
 
-    /// Abaikan waktu (yang tidak selalu rapi dari SCK) dan pakai nomor frame.
-    private func videoTime() -> CMTime {
-        let t = CMTimeMultiplyByRatio(CMTime(value: videoFrameIndex, timescale: videoTimescale), multiplier: Int32(videoTimescale), divisor: Int32(targetFPS))
-        videoFrameIndex += 1
-        return t
+    // Waktu asli SCK, tapi dijamin naik. Sampel yang tiba terlambat diberi satu
+    // microsecond di atas sampel sebelumnya, bukan waktu aslinya.
+    private func monotonicPTS(_ sampleBuffer: CMSampleBuffer, _ last: inout CMTime) -> CMTime {
+        let step = CMTime(value: 1, timescale: 1_000_000)
+        let stamp = relativePTS(sampleBuffer)
+        let fixed = CMTimeMaximum(stamp, CMTimeAdd(last, step))
+        last = fixed
+        return fixed
     }
 
-    /// Audio memakai sample count sebagai waktu, dihitung dari jumlah sample itu sendiri.
-    private func audioTime(frames: Int) -> CMTime {
-        let t = CMTime(value: audioSampleBase, timescale: 48_000)
-        audioSampleBase += Int64(frames)
-        return t
-    }
+    private var lastVideoPTS = CMTime.negativeInfinity
+    private var lastAudioPTS = CMTime.negativeInfinity
 
     private func reportAppendFailure() {
         guard !reportedFailure else { return }
@@ -285,7 +277,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
                 reportAppendFailure()
                 return
             }
-            let pts = videoTime()
+            let pts = monotonicPTS(sampleBuffer, &lastVideoPTS)
             if adaptor.append(buffer, withPresentationTime: pts) {
                 frameCount += 1
             } else {
@@ -299,7 +291,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             guard frames > 0 else { return }
             var timing = CMSampleTimingInfo(
                 duration: CMTime(value: Int64(frames), timescale: 48_000),
-                presentationTimeStamp: audioTime(frames: frames),
+                presentationTimeStamp: monotonicPTS(sampleBuffer, &lastAudioPTS),
                 decodeTimeStamp: .invalid
             )
             var timed: CMSampleBuffer?

@@ -3340,6 +3340,7 @@ class ObsClipRequest(BaseModel):
     name: str
     start: float
     end: float
+    audio_offset: float = 0.0
 
 
 @app.post("/api/obs/clip")
@@ -3347,13 +3348,36 @@ def obs_clip(req: ObsClipRequest):
     RENDERS.mkdir(parents=True, exist_ok=True)
     out = RENDERS / f"obs_{obs_recordings.safe_stem(req.name)}_{int(time.time())}.mp4"
     try:
-        info = obs_recordings.cut(req.name, req.start, req.end, out)
+        info = obs_recordings.cut(req.name, req.start, req.end, out, audio_offset=req.audio_offset)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         out.unlink(missing_ok=True)
         raise HTTPException(status_code=500, detail=str(exc))
     return {"file": f"/files/{out.name}", **info}
+
+
+class ShiftAudioRequest(BaseModel):
+    name: str
+    offset: float
+
+
+@app.post("/api/obs/shift-audio")
+def obs_shift_audio(req: ShiftAudioRequest):
+    if req.offset == 0:
+        raise HTTPException(status_code=400, detail="Geser audio tidak boleh nol.")
+    RENDERS.mkdir(parents=True, exist_ok=True)
+    base = obs_recordings.safe_stem(req.name)
+    sign = "maju" if req.offset < 0 else "tunda"
+    out = RENDERS / f"{base}_audio_{sign}{abs(req.offset):.2f}s.mp4"
+    try:
+        info = obs_recordings.shift_audio(req.name, req.offset, out)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RuntimeError as exc:
+        out.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+    return {"file": f"/files/{out.name}", "name": out.name, **info}
 
 
 class RecordingRenderRequest(BaseModel):
