@@ -20,6 +20,13 @@ BIN = Path(__file__).resolve().parent / "bin" / "window_capture"
 DATA_ROOT = Path(os.environ.get("MENOCLIPPER_DATA") or (ROOT / "data"))
 CAPTURES = DATA_ROOT / "captures"
 
+def _ffmpeg():
+    return os.environ.get("MENOCLIPPER_FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
+
+
+def _ffprobe():
+    return os.environ.get("MENOCLIPPER_FFPROBE") or shutil.which("ffprobe") or "ffprobe"
+
 _LOCK = threading.Lock()
 _BUILD_LOCK = threading.Lock()
 _SESSIONS = {}
@@ -59,8 +66,7 @@ def _last_json(text):
 
 
 def _friendly(error):
-    lowered = (error or "").lower()
-    if "declined" in lowered or "code -3801" in lowered:
+    if "declined" in (error or "").lower() or "code -3801" in (error or ""):
         return (
             "Izin Screen Recording belum diberikan. Buka System Settings → Privacy & Security → "
             "Screen & System Audio Recording, centang MenoClipper (atau Terminal/OpenCode saat "
@@ -78,11 +84,39 @@ def list_windows():
     return data.get("windows") or []
 
 
+def repair(path, fps):
+    """Tulis ulang timestamp video lama yang tidak berurutan.
+
+    Rekaman lama dibuat tanpa penomoran frame, sehingga PTS video bisa mundur
+    dan pemutar menampilkan video lebih cepat dari audio. Transcode ulang video
+    dengan PTS linier; audio tetap disalin.
+    """
+    path = Path(path)
+    if path.stat().st_size < 100_000:
+        return False
+    tmp = path.with_name(path.stem + ".fix.mp4")
+    cmd = [
+        _ffmpeg(), "-v", "error", "-y", "-i", str(path),
+        "-map", "0:v:0", "-c", "copy", "-bsf:v", f"setts=ts=N/{int(fps)}/TB",
+        "-map", "0:a:0", "-c", "copy",
+        "-map_metadata", "0", str(tmp),
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
+        tmp.unlink(missing_ok=True)
+        return False
+    path.unlink()
+    tmp.rename(path)
+    return True
+
+
 def _probe_duration(path):
-    ffprobe = os.environ.get("MENOCLIPPER_FFPROBE") or shutil.which("ffprobe") or "ffprobe"
     try:
         out = subprocess.run(
-            [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+            [_ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
             capture_output=True, text=True, timeout=30,
         )
         return round(float(out.stdout.strip()), 2)
@@ -121,6 +155,7 @@ def start(window_id, title="", app=""):
         "window_id": int(window_id),
         "path": path,
         "log": log_path,
+        "fps": 30,
         "proc": process,
         "started_at": time.time(),
         "ended_at": None,
@@ -193,4 +228,8 @@ def stop(capture_id):
             except subprocess.TimeoutExpired:
                 process.kill()
     time.sleep(0.3)
+    # Rekaman lama bisa punya timestamp video berantakan; rapikan sebelum dipakai.
+    fps = session.get("fps") or 30
+    if session["path"].is_file():
+        repair(session["path"], fps)
     return status(capture_id)
