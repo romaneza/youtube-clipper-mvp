@@ -1,6 +1,6 @@
 # PROGRESS — MenoClipper / YouTube Clipper MVP
 
-Terakhir diperbarui: 6 November 2026 (Tier 2 & 3 selesai, bundle sudah dibangun ulang)
+Terakhir diperbarui: 8 November 2026 (perbaikan PTS otomatis saat daftar rekaman dibuka, 2.16)
 Repo: `/Applications/youtube-clipper-mvp`
 
 ---
@@ -85,6 +85,21 @@ Wajib `next build` setiap kali file JS/CSS diubah.
 - Pengaturan Caption jadi **pop up** (sebelumnya juga pop up tapi tanpa focus trap/tombol tutup yang jelas) — sekarang dengan header, tombol ✕, dan focus trap.
 - Pengaturan AI di beranda jadi **pop up** — sebelumnya berupa kartu inline yang mendorong konten ke bawah.
 - Hook dialog bersama: `frontend/app/useModal.js` (Escape, kunci scroll, focus trap, kembalikan fokus).
+- Dialog Pengaturan AI dirapikan (skill `ui-styling`): dua tab **AI Scoring** / **Transkripsi** (tidak lagi
+  satu halaman panjang dengan `<hr>`), chip penyedia berbentuk pil, field grid 2 kolom yang menjadi
+  1 kolom di layar sempit, toggle "AI aktif"/"Local fallback" jadi switch, tombol **Test** / **Simpan**
+  sejajar, panduan Gemini dilipat dalam `<details>`. CSS baru berawalan `.ai*` di `globals.css`.
+- **"Lainnya" tidak lagi mengisi nilai bawaan.** Sebelumnya `applyPreset("custom")` mempertahankan
+  base URL/model lama (dan `applyAIStatus` memakai `https://tokenharbor.ai/v1` sebagai cadangan),
+  sehingga memilih "Lainnya" bisa diam-diam memakai penyedia lain. Sekarang provider/base URL/model
+  dikosongkan dan field **Nama penyedia** muncul. Validasi klien (`aiFormProblem`) menolak base URL
+  kosong/non-HTTPS atau model kosong sebelum request dikirim; backend juga memberi pesan yang lebih
+  jelas ("Base URL wajib diisi…", "Model ID wajib diisi.").
+- **Keterangan API key mengikuti base URL.** Sebelumnya kolom key selalu menulis "key tersimpan
+  (kosongkan untuk mempertahankan)" walaupun base URL sudah diganti — padahal backend justru
+  menghapus key lama saat base URL berubah tanpa key baru. Sekarang keterangan itu hanya muncul bila
+  base URL saat ini sama dengan yang tersimpan; kalau berbeda, UI menulis "Key lama milik penyedia
+  lain dan tidak dipakai di sini".
 
 ### 2.7 Versi & label bahasa
 - Tombol beranda berbahasa Inggris: **🎙 Podcast Clips**, **⚽ Football Highlights**, **Screen Record**.
@@ -212,11 +227,41 @@ cabang itu mati.
 - Uji sintetis: audio 2 s pelan + 2 s keras + 2 s sunyi menghasilkan `nrg` 0,02 / 1,0 / 0,0 dan
   segmen di luar audio tanpa nilai; `audio=None` tidak mengubah segmen.
 
+### 2.16 Perbaikan PTS rekaman otomatis saat daftar dibuka — DIBATALKAN (lihat 2.17)
+
+### 2.17 Rekaman patah-patah: `repair()` melinierkan timestamp yang sudah benar
+Gejala: hasil rekam layar terasa patah-patah dan audio bergeser makin lama.
+Penyebab (terukur): `needs_repair()` membaca PTS packet dalam urutan decode. Dengan B-frame
+urutan itu memang tidak naik, jadi **semua** rekaman sehat ikut ditandai, lalu `repair()`
+menstempel ulang video ke grid 1/30 detik (`setts`). Akibatnya durasi video ≠ waktu nyata:
+- rekam 15,5 s: video 14,73 s + audio 14,63 s (benar) → setelah repair video 13,90 s (5% cepat);
+- `capture_20261106_223437.mp4`: 23,1 fps nyata tapi distempel 30 fps → video 379,6 s vs audio 489,5 s.
+
+Perbaikan:
+- `needs_repair()`, `repair()`, `repair_pending()`, `_repair_worker()` dan pemanggilannya dihapus.
+  Timestamp asli dari SCK (commit 6497998) sudah monotonik dan memang yang dibutuhkan; repair
+  tidak punya detektor yang sah lagi (window statis pun durasi videonya bisa lebih pendek dari audio).
+- Rekaman kini diambil di **60 fps** (`screen_capture.start`): SCK hanya mengirim frame saat konten
+  berubah, dan sampling 30 fps melewatkan ~4% frame sumber (gap 68 ms tiap ~1 s). Pada 60 fps semua
+  frame sumber tertangkap (31,8 fps tersimpan, gap maksimum 55 ms). Konsekuensi: file ~2x lebih besar
+  (bitrate 11,9 Mbps pada 1920x1032).
+- Uji: rekam 15 s → video 14,33 s, audio 14,14 s, 411 frame, A/V selisih 0,19 s; rekam 12 s @60fps →
+  video 11,52 s, audio 11,37 s, 366 frame. Tidak ada lagi penyuntingan setelah stop.
+- **Tidak bisa dipulihkan:** 12 rekaman lama di `data/captures` sudah telanjur distempel 30 fps.
+  Bisa diretime (stretch video ke durasi audio) kalau perlu, tapi frame yang hilang tidak kembali.
+
+
 ---
 
 ## 3. Yang belum selesai / perlu dilanjutkan
 
 Prioritas dari atas.
+
+### P1 — Drift audio/video karena frame hilang — SELESAI (lihat 2.17)
+Penyebabnya ternyata `repair()` sendiri: ia distempel untuk semua rekaman dan membuat video lebih
+pendek dari audio. Setelah 2.17, timestamp SCK dipakai apa adanya dan A/V berselisih <0,2 s.
+Sisa: rekaman lama yang sudah telanjur distempel tidak bisa dikembalikan timing aslinya.
+Untuk geser **tetap** (offset konstan), pakai tombol "Simpan audio tergeser" di `/obs` (2.5).
 
 ### P0 — Tier 2 & Tier 3 sudah dikerjakan (lihat 2.13 & 2.14)
 Sisa pekerjaan, bukan rencana:
@@ -328,7 +373,7 @@ POST /api/capture/start | /{id}/stop      → mulai/stop rekam
 
 ## 5. Kendala teknis yang diketahui
 
-1. **ScreenCaptureKit**: window statis hanya ~5 fps (window aktif ~30 fps). Durasi rekaman bisa melebihi waktu stop ~0.5 s. Sesi rekaman hilang bila backend restart (file di disk aman).
+1. **ScreenCaptureKit**: hanya mengirim frame saat konten berubah — window statis ~5 fps, window beranimasi ~30-32 fps. Rekaman diambil di 60 fps agar tidak ada frame sumber yang terlewat (file ~2x lebih besar). Durasi rekaman bisa melebihi waktu stop ~0.5 s. Sesi rekaman hilang bila backend restart (file di disk aman). Window yang benar-benar statis bisa berakhir dengan track video sangat pendek (frame terakhir di awal) walau audio tetap panjang.
 2. **Deteksi wajah** untuk multicam/2 speaker bisa tertipu wajah di dalam video yang ditonton. Untuk kontrol penuh, pakai Reaction custom atau Mediashare.
 3. **Whisper**: transkripsi 6 detik klip ≈ 5 detik proses. Klip panjang = menunggu lebih lama.
 4. **"Simpan ke folder"** menyalin file yang sedang tampil. Kalau layout/subtitle diubah setelah render, klik "Render klip" lagi untuk versi baru.

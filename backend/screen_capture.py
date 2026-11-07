@@ -20,10 +20,6 @@ BIN = Path(__file__).resolve().parent / "bin" / "window_capture"
 DATA_ROOT = Path(os.environ.get("MENOCLIPPER_DATA") or (ROOT / "data"))
 CAPTURES = DATA_ROOT / "captures"
 
-def _ffmpeg():
-    return os.environ.get("MENOCLIPPER_FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
-
-
 def _ffprobe():
     return os.environ.get("MENOCLIPPER_FFPROBE") or shutil.which("ffprobe") or "ffprobe"
 
@@ -84,35 +80,6 @@ def list_windows():
     return data.get("windows") or []
 
 
-def repair(path, fps):
-    """Tulis ulang timestamp video lama yang tidak berurutan.
-
-    Rekaman lama dibuat tanpa penomoran frame, sehingga PTS video bisa mundur
-    dan pemutar menampilkan video lebih cepat dari audio. Transcode ulang video
-    dengan PTS linier; audio tetap disalin.
-    """
-    path = Path(path)
-    if path.stat().st_size < 100_000:
-        return False
-    tmp = path.with_name(path.stem + ".fix.mp4")
-    cmd = [
-        _ffmpeg(), "-v", "error", "-y", "-i", str(path),
-        "-map", "0:v:0", "-c", "copy", "-bsf:v", f"setts=ts=N/{int(fps)}/TB",
-        "-map", "0:a:0", "-c", "copy",
-        "-map_metadata", "0", str(tmp),
-    ]
-    try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    if result.returncode != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
-        tmp.unlink(missing_ok=True)
-        return False
-    path.unlink()
-    tmp.rename(path)
-    return True
-
-
 def _probe_duration(path):
     try:
         out = subprocess.run(
@@ -146,7 +113,9 @@ def start(window_id, title="", app=""):
     path = CAPTURES / f"{capture_id}.mp4"
     log_path = CAPTURES / f"{capture_id}.log"
     log = open(log_path, "w", encoding="utf-8")
-    command = [str(BIN), "record", "--window-id", str(int(window_id)), "--out", str(path), "--fps", "30"]
+    # 60 fps: SCK hanya mengirim frame saat konten berubah, dan sampling 30 fps
+    # melewatkan ~4% frame sumber sehingga gerakan tampak patah.
+    command = [str(BIN), "record", "--window-id", str(int(window_id)), "--out", str(path), "--fps", "60"]
     process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, text=True)
     session = {
         "id": capture_id,
@@ -155,7 +124,6 @@ def start(window_id, title="", app=""):
         "window_id": int(window_id),
         "path": path,
         "log": log_path,
-        "fps": 30,
         "proc": process,
         "started_at": time.time(),
         "ended_at": None,
@@ -228,8 +196,4 @@ def stop(capture_id):
             except subprocess.TimeoutExpired:
                 process.kill()
     time.sleep(0.3)
-    # Rekaman lama bisa punya timestamp video berantakan; rapikan sebelum dipakai.
-    fps = session.get("fps") or 30
-    if session["path"].is_file():
-        repair(session["path"], fps)
     return status(capture_id)
