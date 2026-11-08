@@ -89,6 +89,7 @@ export default function Home() {
 
   // Settings API (AI scoring)
   const [showAI, setShowAI] = useState(false);
+  const [aiTab, setAiTab] = useState("ai"); // "ai" | "transcription"
   const aiDialogRef = useModal(showAI, () => setShowAI(false));
   const [aiStatus, setAiStatus] = useState(null);
   const [aiProvider, setAiProvider] = useState("TokenHarbor");
@@ -390,8 +391,8 @@ export default function Home() {
 
   function applyAIStatus(data) {
     setAiStatus(data);
-    setAiProvider(data.provider || "Custom");
-    setAiBaseUrl(data.base_url || "https://tokenharbor.ai/v1");
+    setAiProvider(data.provider || "");
+    setAiBaseUrl(data.base_url || "");
     setAiModel(data.model || "");
     setAiEnabled(Boolean(data.enabled));
     setAiFallback(Boolean(data.local_fallback));
@@ -454,6 +455,15 @@ export default function Home() {
     }
   }
 
+  // Validasi ringkas sebelum mengirim: kolom "Lainnya" yang kosong tidak boleh
+  // dikirim lalu gagal dengan pesan backend yang tidak spesifik.
+  function aiFormProblem() {
+    if (!aiBaseUrl.trim()) return "Base URL belum diisi.";
+    if (!/^https:\/\//i.test(aiBaseUrl.trim())) return "Base URL harus diawali https://";
+    if (!aiModel.trim()) return "Model belum diisi.";
+    return "";
+  }
+
   function aiPayload() {
     const body = {
       provider: aiProvider.trim() || "Custom",
@@ -468,6 +478,11 @@ export default function Home() {
   }
 
   async function testAI() {
+    const problem = aiFormProblem();
+    if (problem) {
+      setAiResult({ ok: false, message: problem });
+      return;
+    }
     setAiTesting(true);
     setAiResult(null);
     try {
@@ -487,6 +502,11 @@ export default function Home() {
   }
 
   async function saveAI() {
+    const problem = aiFormProblem();
+    if (problem) {
+      setAiResult({ ok: false, message: problem });
+      return;
+    }
     setAiSaving(true);
     setAiResult(null);
     try {
@@ -510,6 +530,16 @@ export default function Home() {
   function aiEffectiveNote() {
     return pipelineNote(aiStatus);
   }
+
+  // "Lainnya": semua kolom diisi manual, tanpa nilai bawaan.
+  const isCustomAi = detectPreset(aiBaseUrl) === "custom";
+
+  // Key tersimpan hanya berlaku untuk base URL yang sama: backend menghapus key lama
+  // saat base URL diganti tanpa key baru, jadi jangan menawarkan "kosongkan untuk
+  // mempertahankan" pada penyedia yang berbeda.
+  const savedBaseUrl = String(aiStatus?.base_url || "").trim().replace(/\/+$/, "");
+  const keyMatchesBaseUrl =
+    Boolean(aiStatus?.api_key_configured) && savedBaseUrl === aiBaseUrl.trim().replace(/\/+$/, "");
 
   async function clearAIKey() {
     if (!window.confirm("Hapus API key AI yang tersimpan?")) return;
@@ -797,285 +827,285 @@ export default function Home() {
               </button>
             </div>
 
-            <div className="dialogSectionLabel">Transkripsi (Whisper)</div>
-
-            <div style={{ display: "flex", gap: 8, margin: "12px 0 16px", flexWrap: "wrap" }}>
+            <div className="aiTabs" role="tablist" aria-label="Pengaturan AI">
               {[
-                { id: "local", label: "Lokal (di komputer)" },
-                { id: "api", label: "API (Groq)" },
-              ].map((option) => (
+                ["ai", "AI Scoring"],
+                ["transcription", "Transkripsi"],
+              ].map(([id, label]) => (
                 <button
-                  key={option.id}
+                  key={id}
                   type="button"
                   role="tab"
-                  aria-selected={trMode === option.id}
-                  className="iconButton"
-                  onClick={() => setTrMode(option.id)}
-                  style={{
-                    width: "auto",
-                    padding: "8px 14px",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    borderColor: trMode === option.id ? "#e0554f" : undefined,
-                    background: trMode === option.id ? "rgba(224,85,79,0.14)" : undefined,
-                  }}
+                  aria-selected={aiTab === id}
+                  className="aiTab"
+                  onClick={() => setAiTab(id)}
                 >
-                  {option.label}
+                  {label}
                 </button>
               ))}
             </div>
 
-            {trMode === "api" && (
-              <div className="settingsGrid">
-                <div className="settingField">
-                  <label className="fieldLabel">MODEL WHISPER</label>
-                  <select value={trModel} onChange={(e) => setTrModel(e.target.value)}>
-                    <option value="whisper-large-v3-turbo">whisper-large-v3-turbo (cepat, murah)</option>
-                    <option value="whisper-large-v3">whisper-large-v3 (akurasi lebih tinggi)</option>
-                  </select>
+            {aiTab === "transcription" ? (
+              <>
+                <div className="aiPresetRow" role="tablist" aria-label="Mode transkripsi">
+                  {[
+                    ["local", "Lokal (di komputer)"],
+                    ["api", "API (Groq)"],
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={trMode === id}
+                      className="aiChip"
+                      onClick={() => setTrMode(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="settingField">
-                  <label className="fieldLabel">GROQ API KEY</label>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={trKey}
-                    onChange={(e) => setTrKey(e.target.value)}
-                    placeholder={
-                      trStatus?.api_key_configured
-                        ? `${trStatus.api_key_masked} (kosongkan untuk mempertahankan)`
-                        : "gsk_..."
-                    }
-                  />
-                  <small>Disimpan di backend. Batas 25 MB per permintaan Groq; audio panjang dipotong otomatis lalu digabung kembali.</small>
+                {trMode === "api" ? (
+                  <div className="aiFields">
+                    <div className="aiField aiField--wide">
+                      <label className="aiLabel" htmlFor="tr-model">Model Whisper</label>
+                      <select
+                        id="tr-model"
+                        value={trModel}
+                        onChange={(e) => setTrModel(e.target.value)}
+                      >
+                        <option value="whisper-large-v3-turbo">whisper-large-v3-turbo (cepat, murah)</option>
+                        <option value="whisper-large-v3">whisper-large-v3 (akurasi lebih tinggi)</option>
+                      </select>
+                    </div>
+
+                    <div className="aiField aiField--wide">
+                      <label className="aiLabel" htmlFor="tr-key">Groq API key</label>
+                      <input
+                        id="tr-key"
+                        type="password"
+                        autoComplete="off"
+                        value={trKey}
+                        onChange={(e) => setTrKey(e.target.value)}
+                        placeholder={
+                          trStatus?.api_key_configured
+                            ? `${trStatus.api_key_masked} (kosongkan untuk mempertahankan)`
+                            : "gsk_..."
+                        }
+                      />
+                      <small>Disimpan di backend. Batas 25 MB per permintaan; audio panjang dipotong otomatis lalu digabung kembali.</small>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="aiHint">
+                    Whisper berjalan di komputer ini. Tidak butuh API key; klip panjang butuh waktu lebih lama.
+                  </p>
+                )}
+
+                {trResult && (
+                  <div className={trResult.ok ? "aiStatus aiStatus--ok" : "aiStatus aiStatus--err"}>
+                    {trResult.message}
+                  </div>
+                )}
+
+                <div className="aiActions">
+                  <button className="aiPrimary" onClick={saveTranscription} disabled={trSaving}>
+                    {trSaving ? "Menyimpan..." : "Simpan Transkripsi"}
+                  </button>
                 </div>
-              </div>
-            )}
+              </>
+            ) : (
+              <>
+                <div className="aiPresetRow" role="tablist" aria-label="Penyedia AI">
+                  {PROVIDER_PRESETS.map((preset) => {
+                    const active = detectPreset(aiBaseUrl) === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className="aiChip"
+                        onClick={() => choosePreset(preset.id)}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="dialogActions">
-              <button className="analyzeButton" onClick={saveTranscription} disabled={trSaving}>
-                <span>{trSaving ? "Menyimpan..." : "Simpan Transkripsi"}</span>
-              </button>
-            </div>
+                <p className="aiHint">
+                  Skor klip 100% dari AI. Kalau AI tidak tersedia, otomatis memakai skor lokal (A–G).
+                </p>
 
-            {trResult && (
-              <div
-                className={trResult.ok ? "analysisProgress" : "errorMessage"}
-                style={{ marginTop: 12 }}
-              >
-                <span>{trResult.message}</span>
-              </div>
-            )}
+                {isCustomAi && (
+                  <p className="aiHint">
+                    Penyedia lain: isi sendiri base URL dan modelnya. Kolom sengaja dikosongkan.
+                  </p>
+                )}
 
-            <hr style={{ border: 0, borderTop: "1px solid #353a48", margin: "20px 0" }} />
+                {detectPreset(aiBaseUrl) === "gemini" && (
+                  <details className="aiNote">
+                    <summary>Cara memakai Gemini (cukup akun Google)</summary>
+                    <ol>
+                      <li>
+                        Buka{" "}
+                        <a href={GEMINI_KEY_URL} target="_blank" rel="noreferrer">
+                          Google AI Studio
+                        </a>{" "}
+                        dan login dengan akun Google.
+                      </li>
+                      <li>Klik <b>Create API key</b>, lalu salin key-nya.</li>
+                      <li>Tempel di kolom API key, klik <b>Test</b>, lalu <b>Simpan</b>.</li>
+                    </ol>
+                    <small>
+                      Ada kuota gratis, tetapi batasnya bisa berubah. Cek di AI Studio.
+                    </small>
+                  </details>
+                )}
 
-            <div className="dialogSectionLabel">AI — Koreksi transkrip &amp; skor viral</div>
-            <small style={{ display: "block", marginTop: 6, color: "#8f98aa" }}>
-              Skor klip 100% dari AI. Kalau AI tidak tersedia, otomatis memakai skor lokal (A–G).
-            </small>
-
-            <div role="tablist" style={{ display: "flex", gap: 8, margin: "12px 0 16px", flexWrap: "wrap" }}>
-              {PROVIDER_PRESETS.map((preset) => {
-                const active = detectPreset(aiBaseUrl) === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className="iconButton"
-                    onClick={() => choosePreset(preset.id)}
-                    style={{
-                      width: "auto",
-                      padding: "8px 14px",
-                      fontSize: 13,
-                      fontWeight: 700,
-                      borderColor: active ? "#e0554f" : undefined,
-                      background: active ? "rgba(224,85,79,0.14)" : undefined,
-                    }}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {detectPreset(aiBaseUrl) === "gemini" && (
-              <div
-                style={{
-                  border: "1px solid #353a48",
-                  borderRadius: 12,
-                  padding: 14,
-                  marginBottom: 16,
-                  fontSize: 13,
-                  lineHeight: 1.6,
-                }}
-              >
-                <strong>Cara memakai Gemini (cukup akun Google):</strong>
-                <ol style={{ margin: "8px 0 8px 18px", padding: 0 }}>
-                  <li>
-                    Buka{" "}
-                    <a href={GEMINI_KEY_URL} target="_blank" rel="noreferrer">
-                      Google AI Studio
-                    </a>{" "}
-                    dan login dengan akun Google.
-                  </li>
-                  <li>
-                    Klik <b>Create API key</b>, lalu salin key-nya.
-                  </li>
-                  <li>
-                    Tempel di kolom API KEY di bawah, klik <b>Test Connection</b>, lalu{" "}
-                    <b>Save Settings</b>.
-                  </li>
-                </ol>
-                <small>
-                  Aplikasi lain tidak bisa memakai Gemini lewat “login Google” langsung; Google
-                  membuka aksesnya lewat API key itu. Ada kuota gratis, tetapi batasnya bisa
-                  berubah, jadi cek di AI Studio.
-                </small>
-              </div>
-            )}
-
-            <div className="settingsGrid">
-              <div className="settingField">
-                <label className="fieldLabel">PROVIDER</label>
-                <input
-                  value={aiProvider}
-                  onChange={(e) => setAiProvider(e.target.value)}
-                  placeholder="Custom / OpenAI-compatible"
-                  autoComplete="off"
-                />
-                <small>Gunakan API yang kompatibel dengan OpenAI Chat Completions.</small>
-              </div>
-
-              <div className="settingField">
-                <label className="fieldLabel">BASE URL</label>
-                <input
-                  value={aiBaseUrl}
-                  onChange={(e) => setAiBaseUrl(e.target.value)}
-                  placeholder="https://tokenharbor.ai/v1"
-                />
-              </div>
-
-              <div className="settingField">
-                <label className="fieldLabel">MODEL</label>
-                <input
-                  value={aiModel}
-                  onChange={(e) => setAiModel(e.target.value)}
-                  placeholder="deepseek-v4.1-flash:free"
-                />
-                <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="iconButton"
-                    onClick={loadAIModels}
-                    disabled={aiModelsLoading}
-                    style={{ width: "auto", padding: "6px 12px", fontSize: 12 }}
-                  >
-                    {aiModelsLoading ? "Memuat..." : "Muat daftar model"}
-                  </button>
-                  {aiModels.length > 0 && (
-                    <select value={aiModel} onChange={(e) => setAiModel(e.target.value)}>
-                      {modelOptions(aiModels, aiModel).map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
+                <div className="aiFields">
+                  {isCustomAi && (
+                    <div className="aiField">
+                      <label className="aiLabel" htmlFor="ai-provider">Nama penyedia</label>
+                      <input
+                        id="ai-provider"
+                        value={aiProvider}
+                        onChange={(e) => setAiProvider(e.target.value)}
+                        placeholder="cth. OpenRouter"
+                        autoComplete="off"
+                      />
+                    </div>
                   )}
-                </div>
-                {aiModelsNote && <small>{aiModelsNote}</small>}
-              </div>
-            </div>
 
-            <div className="settingField" style={{ marginTop: 16 }}>
-              <label className="fieldLabel">API KEY</label>
-              <input
-                type="password"
-                autoComplete="off"
-                value={aiKey}
-                onChange={(e) => setAiKey(e.target.value)}
-                placeholder={
-                  aiStatus?.api_key_configured
-                    ? `${aiStatus.api_key_masked} (kosongkan untuk mempertahankan)`
-                    : "Paste API key..."
-                }
-              />
-              <small>Disimpan di backend, tidak pernah ditampilkan kembali.</small>
-              {aiStatus?.api_key_configured && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
-                  <small style={{ color: "#8f98aa" }}>Key tersimpan: {aiStatus.api_key_masked}</small>
+                  <div className={isCustomAi ? "aiField" : "aiField aiField--wide"}>
+                    <label className="aiLabel" htmlFor="ai-base-url">Base URL</label>
+                    <input
+                      id="ai-base-url"
+                      value={aiBaseUrl}
+                      onChange={(e) => setAiBaseUrl(e.target.value)}
+                      placeholder="https://contoh.com/v1"
+                      spellCheck={false}
+                    />
+                  </div>
+
+                  <div className="aiField aiField--wide">
+                    <label className="aiLabel" htmlFor="ai-model">Model</label>
+                    <input
+                      id="ai-model"
+                      value={aiModel}
+                      onChange={(e) => setAiModel(e.target.value)}
+                      placeholder="nama-model"
+                      spellCheck={false}
+                    />
+                    <div className="aiModelRow">
+                      <button
+                        type="button"
+                        className="aiSecondary aiSecondary--small"
+                        onClick={loadAIModels}
+                        disabled={aiModelsLoading}
+                      >
+                        {aiModelsLoading ? "Memuat..." : "Muat daftar model"}
+                      </button>
+                      {aiModels.length > 0 && (
+                        <select value={aiModel} onChange={(e) => setAiModel(e.target.value)}>
+                          {modelOptions(aiModels, aiModel).map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    {aiModelsNote && <small>{aiModelsNote}</small>}
+                  </div>
+
+                  <div className="aiField aiField--wide">
+                    <label className="aiLabel" htmlFor="ai-key">API key</label>
+                    <input
+                      id="ai-key"
+                      type="password"
+                      autoComplete="off"
+                      value={aiKey}
+                      onChange={(e) => setAiKey(e.target.value)}
+                      placeholder={
+                        keyMatchesBaseUrl
+                          ? `${aiStatus.api_key_masked} (kosongkan untuk mempertahankan)`
+                          : "Tempel API key..."
+                      }
+                    />
+                    {keyMatchesBaseUrl ? (
+                      <small>
+                        Key tersimpan: {aiStatus.api_key_masked}{" "}
+                        <button
+                          type="button"
+                          className="aiLink"
+                          onClick={clearAIKey}
+                          disabled={aiTesting || aiSaving}
+                        >
+                          Hapus
+                        </button>
+                      </small>
+                    ) : aiStatus?.api_key_configured ? (
+                      <small>
+                        Key lama milik penyedia lain dan tidak dipakai di sini; isi key untuk base URL ini.
+                      </small>
+                    ) : (
+                      <small>Disimpan di backend, tidak pernah ditampilkan kembali.</small>
+                    )}
+                    {keyLooksWrong(detectPreset(aiBaseUrl), aiKey) && (
+                      <small className="aiWarn">{keyLooksWrong(detectPreset(aiBaseUrl), aiKey)}</small>
+                    )}
+                  </div>
+                </div>
+
+                <div className="aiSwitchRow">
+                  <label className="aiSwitch">
+                    <input
+                      type="checkbox"
+                      checked={aiEnabled}
+                      onChange={(e) => setAiEnabled(e.target.checked)}
+                    />
+                    <span>AI aktif</span>
+                  </label>
+                  <label className="aiSwitch">
+                    <input
+                      type="checkbox"
+                      checked={aiFallback}
+                      onChange={(e) => setAiFallback(e.target.checked)}
+                    />
+                    <span>Local fallback</span>
+                  </label>
+                </div>
+
+                {aiStatus && <p className="aiHint">{aiEffectiveNote()}</p>}
+
+                {aiResult && (
+                  <div className={aiResult.ok ? "aiStatus aiStatus--ok" : "aiStatus aiStatus--err"}>
+                    {aiResult.message}
+                    {aiResult.ok && aiResult.latency_ms != null && ` (${aiResult.latency_ms} ms)`}
+                  </div>
+                )}
+
+                <div className="aiActions">
                   <button
-                    type="button"
-                    className="iconButton"
-                    onClick={clearAIKey}
+                    className="aiSecondary"
+                    onClick={testAI}
                     disabled={aiTesting || aiSaving}
-                    style={{ width: "auto", padding: "5px 12px", fontSize: 12 }}
                   >
-                    Hapus key
+                    {aiTesting ? "Testing..." : "Test"}
+                  </button>
+                  <button
+                    className="aiPrimary"
+                    onClick={saveAI}
+                    disabled={aiTesting || aiSaving}
+                  >
+                    {aiSaving ? "Menyimpan..." : "Simpan"}
                   </button>
                 </div>
-              )}
-              {keyLooksWrong(detectPreset(aiBaseUrl), aiKey) && (
-                <small style={{ color: "#f0a050", display: "block", marginTop: 4 }}>
-                  {keyLooksWrong(detectPreset(aiBaseUrl), aiKey)}
-                </small>
-              )}
-            </div>
-
-            <div style={{ display: "flex", gap: 24, margin: "16px 0" }}>
-              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={aiEnabled}
-                  onChange={(e) => setAiEnabled(e.target.checked)}
-                />
-                AI aktif (koreksi + skor)
-              </label>
-
-              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={aiFallback}
-                  onChange={(e) => setAiFallback(e.target.checked)}
-                />
-                Local Fallback
-              </label>
-            </div>
-
-            {aiStatus && <small>{aiEffectiveNote()}</small>}
-
-            {aiResult && (
-              aiResult.ok ? (
-                <div className="analysisProgress">
-                  <span>
-                    {aiResult.message}
-                    {aiResult.latency_ms != null && ` (${aiResult.latency_ms} ms)`}
-                  </span>
-                </div>
-              ) : (
-                <div className="errorMessage">{aiResult.message}</div>
-              )
+              </>
             )}
 
-            <div className="dialogActions">
-              <button
-                className="analyzeButton"
-                onClick={testAI}
-                disabled={aiTesting || aiSaving}
-              >
-                <span>{aiTesting ? "Testing..." : "Test Connection"}</span>
-              </button>
-
-              <button
-                className="analyzeButton"
-                onClick={saveAI}
-                disabled={aiTesting || aiSaving}
-              >
-                <span>{aiSaving ? "Saving..." : "Save Settings"}</span>
-              </button>
-            </div>
           </section>
           </div>
         )}

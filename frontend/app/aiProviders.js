@@ -42,17 +42,14 @@ export function detectPreset(baseUrl) {
   return "custom";
 }
 
-// Nilai provider/base_url/model untuk preset terpilih. "Lainnya" mempertahankan isian saat ini.
+// Nilai provider/base_url/model untuk preset terpilih.
+// "Lainnya" sengaja mengosongkan semua isian: pengguna mengisi sendiri, tanpa
+// nilai bawaan yang bisa terpakai tanpa sadar.
 export function applyPreset(id, current = {}) {
   const preset = PROVIDER_PRESETS.find((item) => item.id === id);
   if (!preset) return null;
   if (preset.id === "custom") {
-    const keep = detectPreset(current.base_url) === "custom";
-    return {
-      provider: keep && current.provider ? current.provider : "Custom",
-      base_url: keep ? current.base_url || "" : "",
-      model: keep ? current.model || "" : "",
-    };
+    return { provider: "", base_url: "", model: "" };
   }
   return { provider: preset.provider, base_url: preset.base_url, model: preset.model };
 }
@@ -73,9 +70,8 @@ export function pipelineNote(status) {
   if (!status.enabled) return "AI nonaktif. Analisis memakai formula lokal A–G.";
   if (!status.api_key_configured) return "API key belum diisi. Analisis memakai formula lokal A–G.";
   return (
-    "AI aktif. Alur: koreksi transkrip AI → sinyal A–G (formula lokal) → skor viral 0–50 " +
-    "(skor akhir = 70% lokal + 30% AI) → validasi cerita dan timestamp → metadata. " +
-    "Jika AI gagal, hasil memakai skor lokal A–G dan alasannya tampil di halaman hasil."
+    "AI aktif. Skor klip 100% dari AI (koreksi transkrip → skor viral → juri lintas batch). " +
+    "Kalau AI gagal, analisis memakai skor lokal A–G dan alasannya tampil di halaman hasil."
   );
 }
 

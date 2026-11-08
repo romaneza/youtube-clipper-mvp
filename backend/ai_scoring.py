@@ -65,9 +65,9 @@ def save_settings(data):
         current["api_key"] = ""
 
     if not current["base_url"].startswith("https://"):
-        raise ValueError("Base URL harus menggunakan HTTPS.")
+        raise ValueError("Base URL wajib diisi dan harus memakai HTTPS.")
     if not current["model"]:
-        raise ValueError("Model ID tidak boleh kosong.")
+        raise ValueError("Model ID wajib diisi.")
 
     fd, temp_path = tempfile.mkstemp(
         prefix=".ai_settings_", dir=str(ROOT)
