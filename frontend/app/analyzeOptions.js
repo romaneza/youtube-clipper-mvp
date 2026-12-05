@@ -40,7 +40,7 @@ export const LANGUAGE_OPTIONS = [
 ];
 
 export const DEFAULT_UPLOAD_CONFIG = {
-  max_mb: 2048,
+  max_mb: 0, // 0 = tanpa batas
   extensions: [".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"],
 };
 
@@ -111,7 +111,7 @@ export function validateVideoFile(file, config) {
     return `Format ${extension || "(tanpa ekstensi)"} tidak didukung. Gunakan: ${cfg.extensions.join(", ")}.`;
   }
   if (!file.size) return "File kosong (0 byte).";
-  if (file.size > cfg.max_mb * 1024 * 1024) {
+  if (cfg.max_mb > 0 && file.size > cfg.max_mb * 1024 * 1024) {
     return `File ${formatFileSize(file.size)} melebihi batas ${cfg.max_mb} MB.`;
   }
   return "";

@@ -164,10 +164,10 @@ MAX_CLIP_OVERLAP_RELAXED = 0.55
 ALLOWED_UPLOAD_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
 UPLOAD_CHUNK_BYTES = 1024 * 1024
 try:
-    # Batas ukuran upload (MB). Ubah lewat environment: MAX_UPLOAD_MB=4096
-    MAX_UPLOAD_MB = max(1, int(os.getenv("MAX_UPLOAD_MB", "2048")))
+    # Batas ukuran upload (MB). 0 = tanpa batas. Setel lagi lewat env bila perlu: MAX_UPLOAD_MB=4096
+    MAX_UPLOAD_MB = max(0, int(os.getenv("MAX_UPLOAD_MB", "0")))
 except ValueError:
-    MAX_UPLOAD_MB = 2048
+    MAX_UPLOAD_MB = 0
 
 SILENCE_RMS = 0.005          # di bawah ini sebuah jendela dianggap sunyi saat mendeteksi bahasa
 NO_AUDIO_RMS = 0.0005        # seluruh audio di bawah ini = tidak ada suara
@@ -518,7 +518,7 @@ def receive_upload(upload, job_dir):
                 if not chunk:
                     break
                 size += len(chunk)
-                if size > max_bytes:
+                if max_bytes and size > max_bytes:
                     raise HTTPException(413, f"File melebihi batas {MAX_UPLOAD_MB} MB.")
                 out.write(chunk)
     except HTTPException:

@@ -192,7 +192,7 @@ export default function Home() {
         const res = await fetch(`${API}/api/upload-config`, { cache: "no-store" });
         if (!res.ok) return;
         const cfg = await res.json();
-        if (!cancelled && Array.isArray(cfg.extensions) && cfg.max_mb) setUploadConfig(cfg);
+        if (!cancelled && Array.isArray(cfg.extensions)) setUploadConfig(cfg);
       } catch {
         // Tanpa backend: validasi memakai nilai bawaan.
       }

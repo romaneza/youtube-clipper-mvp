@@ -103,7 +103,9 @@ export default function LocalUploadPanel(props) {
     h(
       "div",
       { "data-upload": "hint", style: { color: MUTED, fontSize: 12, marginTop: 10 } },
-      `Format: ${cfg.extensions.join(", ")} • Maksimal ${cfg.max_mb} MB`
+      cfg.max_mb > 0
+        ? `Format: ${cfg.extensions.join(", ")} • Maksimal ${cfg.max_mb} MB`
+        : `Format: ${cfg.extensions.join(", ")}`
     ),
     error && h("div", { "data-upload": "error", role: "alert", style: { color: "#ff8a8a", fontSize: 13, marginTop: 10 } }, error)
   );
