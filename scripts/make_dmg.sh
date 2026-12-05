@@ -89,9 +89,9 @@ else
   log "Sertifikat '$SIGN_ID' tidak ada; menandatangani ad-hoc"
   SIGN_ID="-"
 fi
-codesign --force --sign "$SIGN_ID" "$STAGED/$NAME.app" >/dev/null 2>&1 || \
+codesign --force --sign "$SIGN_ID" "$STAGING/$NAME.app" >/dev/null 2>&1 || \
   echo "PERINGATAN: codesign gagal; app tetap bisa dibuka dengan klik kanan > Open."
-codesign --verify "$STAGED/$NAME.app" 2>/dev/null || echo "PERINGATAN: verifikasi tanda tangan bundle gagal."
+codesign --verify "$STAGING/$NAME.app" 2>/dev/null || echo "PERINGATAN: verifikasi tanda tangan bundle gagal."
 
 log "Membuat DMG (kompresi bisa memakan beberapa menit)"
 rm -f "$DMG"
