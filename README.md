@@ -169,7 +169,7 @@ Kalau audio bergeser secara tetap sepanjang rekaman, isi **Geser audio (detik)**
 
 ### 5. Gaming (gameplay + facecam)
 
-Untuk video gameplay yang ada facecam-nya. Analisis klipnya sama seperti Podcast Clips; layout gameplay dipilih di halaman hasil, panel **Export Settings** → **Layout**:
+Untuk video gameplay yang ada facecam-nya. Di beranda pilih preset **Gaming** atau **Gaming — Gameplay Full**: halaman hasil langsung membuka layout gaming yang sesuai, dan layoutnya masih bisa diganti di sana (panel **Export Settings** → **Layout**):
 
 | Layout | Hasil |
 |---|---|

@@ -364,6 +364,26 @@ berhasil hanya sekali (11 November).
 - **Belum teruji:** Apple Silicon (Rosetta 2), pemasangan di Mac lain sungguhan (baru simulasi
   sandbox), klik kanan → Open / *Open Anyway* di Mac tanpa sertifikat lokal.
 
+### 2.25 Preset Gaming memilih layout, dan gaming masuk README (6 Desember 2026)
+Sebelumnya preset beranda (termasuk **Gaming**) hanya jadi label proyek: backend tidak pernah
+membacanya, dan halaman `/analyze` selalu mulai dari layout `center`. Jadi memilih Gaming tidak
+mengubah apa pun.
+- `analyzeOptions.js`: `PRESET_LAYOUTS` (`gaming` → `gaming_split`, `gaming-full` → `gaming_overlay`),
+  `presetLayout()` (aman terhadap nilai tak dikenal maupun kunci prototipe seperti `__proto__`), dan
+  `initialLayout(search)`.
+- Beranda (`page.js`): `analyzeHref()` menambahkan `&preset=…` **hanya** kalau preset itu punya layout
+  awal — dipakai saat analisis selesai, membuka proyek dari Recent, dan setelah "Analisis ulang".
+- Halaman hasil (`analyze/page.js`): satu `useEffect` membaca `?preset=` sekali saat dibuka dan
+  menyetel layout awalnya. Setelah itu pilihan layout tetap milik pengguna; proyek lama (tanpa
+  `?preset=`) tetap mulai dari `center` seperti sebelumnya.
+- Diuji: 15 kasus fungsi murni (`presetLayout`/`initialLayout`, termasuk nilai kosong dan kunci
+  prototipe) → OK; `next build` → OK tanpa peringatan lint.
+- README: bagian **5. Gaming** (Pemakaian), butir Fitur, catatan di tabel layout, dan dua keterbatasan
+  (jendela vertikal gameplay; editor Reaction custom `/obs` baru diuji lewat API). Bagian setelahnya
+  bergeser ke 6 & 7.
+- **Catatan:** perubahan ini ada di sumber, dan bundle `dist/MenoClipper.app` perlu dibangun ulang
+  agar ikut terbawa — begitu pula DMG rilis v1.0.0 yang sudah terbit.
+
 
 ---
 
