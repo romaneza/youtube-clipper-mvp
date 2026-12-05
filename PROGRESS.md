@@ -1,6 +1,6 @@
 # PROGRESS — MenoClipper / YouTube Clipper MVP
 
-Terakhir diperbarui: 5 Desember 2026 (koreksi subtitle dengan AI di 2.19; repo dibersihkan sebelum dipublikasikan)
+Terakhir diperbarui: 5 Desember 2026 (rilis v1.0.0; key & pengaturan keluar dari bundle di 2.22; pemeriksa kesiapan launcher di 2.23)
 Repo: `/Applications/youtube-clipper-mvp` — branch `main`; riwayat lengkap perubahan ada di `git log`
 
 ---
@@ -128,8 +128,9 @@ Wajib `next build` setiap kali file JS/CSS diubah.
 - **Izin Screen Recording terikat ke tanda tangan launcher.** Build memakai sertifikat self-signed tetap **MenoClipper Local Signing** (`scripts/make_signing_cert.sh`), sehingga designated requirement-nya `identifier "app.menoclipper.local" and certificate root = H"…"` dan izin macOS bertahan antar build. Kalau sertifikat tidak ada, build jatuh ke ad-hoc dan izin harus dicentang ulang setiap build. Helper rekam layar tetap ditandatangani dengan identifier `app.menoclipper.capture`.
 - Launcher berjalan sebagai `.accessory` (tanpa ikon Dock).
 - Path dibuat relatif terhadap `Contents/Resources`, jadi `.app` bisa dipindah/di-rename (diuji dengan menyalin ke folder lain).
-- Data pengguna **tidak** ikut ke dalam bundle: `defaults.json` mencatat folder data proyek (`/Applications/youtube-clipper-mvp/data`). Bisa dioverride lewat env `MENOCLIPPER_DATA`.
-- Variabel lingkungan baru (dipakai bundle, semua opsional): `MENOCLIPPER_DATA`, `MENOCLIPPER_SETTINGS`, `MENOCLIPPER_FFMPEG`, `MENOCLIPPER_FFPROBE`.
+- Data pengguna **tidak** ikut ke dalam bundle: `defaults.json` mencatat folder data proyek (`/Applications/youtube-clipper-mvp/data`). Bisa dioverride lewat env `MENOCLIPPER_DATA`. Kalau `data_dir` kosong atau foldernya tidak ada (DMG rilis), app memakai `~/Library/Application Support/MenoClipper/data`.
+- Pengaturan + API key juga di luar bundle: `~/Library/Application Support/MenoClipper/` (lihat 2.22).
+- Variabel lingkungan baru (dipakai bundle, semua opsional): `MENOCLIPPER_DATA`, `MENOCLIPPER_SETTINGS`, `MENOCLIPPER_USER_SETTINGS`, `MENOCLIPPER_FFMPEG`, `MENOCLIPPER_FFPROBE`.
 - CORS backend sekarang menerima `http://localhost:3000` **dan** `http://127.0.0.1:3000` (bundle memuat UI dari 127.0.0.1). Sebelumnya API gagal dengan "Load failed".
 - Ukuran: 2.8 GB → **±1.4 GB** setelah `scripts/slim_venv.py` membuang 48 paket yang tidak dipakai (jax, jaxlib, mediapipe, onnxruntime, matplotlib, scipy, faster-whisper, google-genai, …), plus pemangkasan stdlib `test` (125 MB), header C++ torch, dan Node di-*thin* + di-*strip*.
 - `whisper` sekarang diimpor saat pertama dibutuhkan (`whisper_lib()`), jadi backend menyala cepat dan torch baru dimuat saat transkripsi.
@@ -318,6 +319,51 @@ lewat UI app juga tersimpan di dalam bundle, sehingga hilang tiap build ulang.
   dan pustaka lain; teks GPLv3 + lisensi Node disertakan di `Resources/licenses/`, teks lisensi
   paket Python ada di tiap `*.dist-info` di dalam venv bundle.
 
+### 2.23 Launcher: pemeriksaan kesiapan lewat socket (5 Desember 2026)
+Masalah: sejak 10 November hampir setiap peluncuran app berakhir
+`GAGAL: Port 3000 dipakai aplikasi lain, atau frontend gagal start.` (atau `Server tidak siap dalam 3 menit.`)
+setelah menunggu 3 menit, padahal kedua server sudah sehat — UI hanya bisa dibuka manual di browser
+dan status app menulis "Gagal". Dari `app.log`: gagal pada 10, 13, 17, 23 November dan 1 Desember;
+berhasil hanya sekali (11 November).
+- Penyebab aslinya **tidak berhasil direproduksi**: `httpOK` lama memakai `URLSession`, dan pola
+  pemanggilan yang sama dari CLI selalu menjawab. Jadi yang diganti mekanismenya, bukan menebak
+  penyebab. Kalau "GAGAL" muncul lagi, log sekarang sudah mencantumkan status HTTP dan status port.
+- `scripts/launcher_http.swift` (baru): `httpStatus(_:)` membuka socket ke `127.0.0.1:<port>`
+  (connect non-blocking + `poll`), mengirim `GET <path> HTTP/1.0`, lalu membaca baris status;
+  `httpOK` = kode di bawah 500. Tanpa URLSession, jadi tidak ikut proxy sistem/kebijakan transport.
+  Launcher memeriksa `http://127.0.0.1:8000/api/projects` dan `http://127.0.0.1:3000/`.
+- Swift hanya mengizinkan pernyataan tingkat-atas di `main.swift`: kode utama dibungkus
+  `runLauncher()` di `launcher.swift`, dan `scripts/main.swift` hanya memanggilnya.
+- `scripts/selfcheck_launcher_http.sh`: mengompilasi `launcher_http.swift` bersama server HTTP
+  lokal → menjawab 200, 404, dan `nil` untuk port tertutup.
+- Hasil: dua peluncuran dengan launcher baru (5 Desember 17:55 dan 18:21) → `Server siap.` dalam
+  11 dan 7 detik, UI terbuka otomatis. `app.log` tetap tempat pertama untuk mengecek.
+
+### 2.24 Rilis v1.0.0 (5 Desember 2026)
+- **Bundle:** `dist/MenoClipper.app` dibangun dari commit `ea18a54` dengan `MENOCLIPPER_APP_PATH`
+  (app lama tetap jalan selama build, lalu ditukar). Saat diverifikasi: 9 file backend di bundle
+  identik dengan sumber, frontend dari build yang sama, launcher identik dengan kompilasi ulang dari
+  sumber, tanpa file pengaturan dan tanpa `.DS_Store`.
+- **DMG:** `dist/MenoClipper-1.0.0-macos-x64.dmg` — 476 MB, SHA-256
+  `178000bd7a08ac8b7122e6446a475cc61a9cd9ab72b4f3ed291401e9ed076cfc`, diterbitkan sebagai GitHub
+  Release `v1.0.0`. Isi volume: `MenoClipper.app`, pintasan `Applications`, `Cara memasang.txt`.
+- **Yang berubah menjelang rilis:** judul tab browser & API docs memakai nama MenoClipper (masih
+  tertinggal nama lama di `layout.js` dan `main.py`), `.DS_Store` dibuang dari bundle dan DMG,
+  `make_dmg.sh` diperbaiki (variabel `STAGED` belum didefinisikan — skripnya gagal tepat sebelum
+  DMG dibuat; pelajaran: jalankan skrip build **utuh**, bukan per bagian).
+- **Verifikasi sebelum terbit** (ulangi urutan ini untuk rilis berikutnya):
+  1. `scripts/verify_relocatable.sh dist/MenoClipper.app` → OK. Salinan bundle dijalankan sebagai
+     pengguna baru di sandbox yang menolak membaca folder proyek dan folder rumah asli; `home` di
+     `pyvenv.cfg` ditunjuk ke path yang tidak ada seperti di komputer orang.
+  2. `./scripts/make_dmg.sh` lalu `python3 scripts/verify_dmg.py dist/<berkas>.dmg` → OK: isi volume,
+     `defaults.json` kosong, notis lisensi, tanda tangan, tanpa berkas terlarang, nilai key → 0
+     berkas, path folder rumah → 0 berkas.
+  3. App dari bundle baru: `Server siap.` 7 detik, judul tab "MenoClipper", key AI & transkripsi
+     terbaca dari Application Support.
+  4. Empat `scripts/selfcheck_*` → OK.
+- **Belum teruji:** Apple Silicon (Rosetta 2), pemasangan di Mac lain sungguhan (baru simulasi
+  sandbox), klik kanan → Open / *Open Anyway* di Mac tanpa sertifikat lokal.
+
 
 ---
 
@@ -371,6 +417,13 @@ Hanya 8 template bawaan. Belum ada pengaturan font/ukuran/posisi/animasi seperti
 - `data/renders/` berisi render lama podcast (~6.3 GB, file `46fd435671_*` dan `7edac97662_*`). **Sengaja belum dihapus** — bukan artefak test saya.
 - Belum ada automated test untuk endpoint baru (`/api/obs/render`, `/api/renders/save`, `/api/recording-info`, `/api/recording-frame`, `/api/recording-media-plan`, `/api/capture/*`). Semua pengujian manual.
 
+### P2 — Komponen GPL di DMG rilis (keputusan pemilik repo)
+Rilis publik membawa ffmpeg/ffprobe (GPL-3.0-or-later) dan libx264/x265 (GPL-2.0-or-later). Sudah
+disertakan: `THIRD-PARTY-NOTICES.txt`, teks GPLv3, dan tautan sumber upstream. **Belum diputuskan:**
+perlu atau tidaknya menawarkan salinan sumber (*written offer*) di halaman rilis, atau cukup
+menunjuk ke sumber resmi build yang dipakai (evermeet.cx untuk ffmpeg, Homebrew untuk ffprobe).
+Bukan keputusan teknis — tanyakan ke pemilik repo sebelum rilis berikutnya.
+
 ### P3 — Aksesibilitas tambahan
 Focus trap, Escape, dan kunci scroll sudah ada. Belum: `aria-live` untuk status render, dan focus ring khusus pada beberapa tombol lama di `/analyze`.
 
@@ -389,6 +442,7 @@ Focus trap, Escape, dan kunci scroll sudah ada. Belum: `aria-live` untuk status 
 | `backend/obs_recordings.py` | Daftar rekaman OBS + app, resolve, cut |
 | `backend/screen_capture.py` | Rekam window (build binary, session, status, stop) |
 | `backend/window_capture.swift` | Sumber helper ScreenCaptureKit |
+| `backend/appenv.py` | `user_settings_dir()` — lokasi file pengaturan (lihat 2.22) |
 | `backend/captions.py` | Template & gaya caption, ASS |
 | `backend/savedir.py` | Folder output, `copy_render`, `unique_path` |
 | `backend/football_api.py` | Endpoint Football Highlights |
@@ -413,10 +467,18 @@ Focus trap, Escape, dan kunci scroll sudah ada. Belum: `aria-live` untuk status 
 ### Bundling `.app`
 | File | Isi |
 |---|---|
-| `scripts/build_app.sh` | Build `dist/MenoClipper.app` (frontend, backend, runtime, ikon, signing) |
-| `scripts/launcher.swift` | Launcher WKWebView + orkestrasi backend/frontend + log |
+| `scripts/build_app.sh` | Build `dist/MenoClipper.app` (frontend, backend, runtime, ikon, signing); gagal bila file pengaturan ikut ke bundle |
+| `scripts/launcher.swift` | Launcher menu bar: orkestrasi backend/frontend, login item, log (tanpa WebKit; UI dibuka di browser) |
+| `scripts/launcher_http.swift` | `httpStatus`/`httpOK` lewat socket (pemeriksaan kesiapan, lihat 2.23) |
+| `scripts/main.swift` | Titik masuk launcher (hanya memanggil `runLauncher()`) |
 | `scripts/bundle_ffprobe.py` | Salin ffprobe + library, tulis ulang load command, sign |
 | `scripts/slim_venv.py` | Buang paket Python yang tidak dipakai dari venv bundle |
+| `scripts/make_signing_cert.sh` | Sertifikat self-signed "MenoClipper Local Signing" |
+| `scripts/make_dmg.sh` | DMG rilis dari salinan bundle (lihat 2.22) |
+| `scripts/third_party_notices.py` | Menulis `THIRD-PARTY-NOTICES.txt` + `licenses/` |
+| `scripts/verify_relocatable.sh` | Salinan bundle dijalankan sebagai pengguna baru di sandbox (bisa pindah Mac?) |
+| `scripts/verify_dmg.py` | Memasang DMG baca-saja: isi, berkas terlarang, nilai key, path rumah |
+| `scripts/selfcheck_*.sh/.py` | Uji mandiri tanpa jaringan: socket HTTP, folder data/pengaturan launcher, lokasi pengaturan, koreksi subtitle |
 | `frontend/next.config.mjs` | `output: "standalone"` (wajib untuk bundle) |
 
 ### Endpoint baru (ringkas)
@@ -451,8 +513,8 @@ POST /api/correct-captions/{job_id}        → koreksi subtitle satu batch denga
 6. **Mediashare otomatis** bergantung pada border jendela yang stabil. PiP tanpa tepi jelas atau yang menyatu dengan background bisa tidak terdeteksi (UI menandainya, dan render jatuh ke area manual). Resolusi sampel 480px; PiP sangat kecil (< ~10% lebar frame) bisa terlewat.
 7. **Target macOS: 13.0 ke atas (keputusan).** Launcher, Python, dan ffprobe dibangun dengan `minos` 13.0 (node 13.5). Rekam window in-app memakai ScreenCaptureKit (12.3+), jadi macOS 10.15 tidak didukung dan tidak akan dikerjakan kecuali diminta ulang.
 8. **App bundle terikat arsitektur mesin build** (Python framework-nya x86_64 di mesin ini). Node di-*thin* mengikuti arsitektur Python. Membangun ulang di Apple Silicon menghasilkan bundle arm64 — jangan dicampur.
-9. **Bundle belum di-notarize.** Ditandatangani dengan sertifikat self-signed lokal (`MenoClipper Local Signing`, dibuat oleh `scripts/make_signing_cert.sh`), bukan Developer ID. Di komputer ini aman; kalau dipindah ke Mac lain, buka dengan klik kanan → Open, atau `xattr -dr com.apple.quarantine`.
-10. **Bundle memakai port 8000 & 3000.** Kalau port sedang dipakai proses lain, app memakai proses yang sudah jalan (kalau sehat) atau menampilkan pesan gagal di jendela + log.
+9. **Bundle belum di-notarize.** Ditandatangani dengan sertifikat self-signed lokal (`MenoClipper Local Signing`, dibuat oleh `scripts/make_signing_cert.sh`), bukan Developer ID. Di komputer ini aman; kalau dipindah ke Mac lain, buka dengan klik kanan → Open, atau `xattr -dr com.apple.quarantine`. DMG rilis sama saja: ditandatangani ulang dengan sertifikat yang sama, dan `Cara memasang.txt` di dalamnya menjelaskan langkahnya (termasuk "Open Anyway" di macOS 15+).
+10. **Bundle memakai port 8000 & 3000.** Kalau port sedang dipakai proses lain, app memakai proses yang sudah jalan (kalau sehat) atau menampilkan pesan gagal di menu ikon + log.
 11. **Ukuran ±1.4 GB** — mayoritas torch (551 MB, wajib untuk openai-whisper) dan runtime Python/Node. Model Whisper tidak ikut; diunduh ke `~/.cache/whisper`.
 12. **Kuota AI (per 6 November 2026): `HTTP 429`.** Penyedia `Google (Gemini API)` /
     `gemini-3.5-flash` membalas `HTTP 429: terlalu banyak request atau kuota habis` untuk semua
@@ -462,6 +524,11 @@ POST /api/correct-captions/{job_id}        → koreksi subtitle satu batch denga
     provider/model di Pengaturan AI. Jangan "memperbaiki" dengan retry tanpa batas atau menaikkan
     frekuensi batch. Pada sesi lanjutan koneksi sempat pulih (satu panggilan uji + rerank berhasil),
     lalu 429 kembali saat menilai 3 kelompok — jadi batasnya per menit, bukan permanen.
+13. **Hasil build menanam path absolut mesin build.** Next.js menulis `/Applications/youtube-clipper-mvp/frontend/…`
+    di `outputFileTracingRoot` dan manifes modul; `venv/pyvenv.cfg` berisi `home = <path bundle saat build>`;
+    skrip di `venv/bin` memakai shebang proyek. Tidak satu pun dipakai saat runtime — dibuktikan oleh
+    `scripts/verify_relocatable.sh` (sandbox menolak membaca folder proyek). Jangan "memperbaiki" dengan
+    mengganti path di dalam hasil build.
 
 ---
 
@@ -481,11 +548,12 @@ POST /api/correct-captions/{job_id}        → koreksi subtitle satu batch denga
 8. **Bundle yang sedang berjalan tidak otomatis memakai kode baru.** Setelah `build_app.sh`, proses
    lama tetap hidup (cek `ps aux | grep MenoClipper`). Tutup lewat menu **Keluar MenoClipper** lalu
    buka lagi — jangan `pkill` node/uvicorn saat render atau build berjalan.
-9. **Status build terakhir (11 November 2026):** `dist/MenoClipper.app` memuat 2.16–2.19 dan pada
-   saat dibangun identik dengan sumber. Sejak 5 Desember 2026 sumber berubah lagi (README, LICENSE,
-   komentar di `main.py`), jadi sha tidak lagi identik — perilaku backend sama. Setelah mengubah
-   kode, bangun ulang dengan `build_app.sh`, lalu tutup lewat menu **Keluar MenoClipper** dan buka
-   lagi. Jangan `pkill` saat render/build berjalan.
+9. **Status build terakhir (5 Desember 2026 18:17):** `dist/MenoClipper.app` dibangun dari commit
+   `ea18a54` dan saat diverifikasi identik dengan sumber (lihat 2.24). Rilis `v1.0.0` dibuat dari
+   bundle ini. Setelah mengubah kode, bangun ulang — bundle yang sedang dijalankan **tidak** perlu
+   ditutup selama build: `MENOCLIPPER_APP_PATH=dist/.staging/MenoClipper.app ./scripts/build_app.sh`,
+   lalu keluar lewat menu **Keluar MenoClipper**, ganti bundlenya, dan buka lagi. Jangan `pkill`
+   saat render/build berjalan.
 10. **Uji analisis memakai proyek nyata, bukan video baru.** `data/videos/079eb4a7ad/analysis.json`
     (6 klip, skor 84–90) adalah bukti masalah kalibrasi; `46fd435671` (skor AI 22–32) dan
     `7edac97662` (20 klip) berguna sebagai pembanding distribusi skor. Jangan hapus `analysis.json`
@@ -495,5 +563,11 @@ POST /api/correct-captions/{job_id}        → koreksi subtitle satu batch denga
     semuanya sudah diabaikan `.gitignore`, jadi jangan memaksa dengan `git add -f`. Commit memakai
     alamat noreply GitHub (`git config --local user.email` di repo ini).
 12. **Membagikan app:** pakai `./scripts/make_dmg.sh`. Jangan meng-zip `dist/MenoClipper.app`
-    secara manual — periksa dulu tidak ada `Resources/backend/*_settings.json` di dalamnya.
+    secara manual. Sebelum menerbitkan jalankan `scripts/verify_relocatable.sh` dan
+    `scripts/verify_dmg.py` (daftar lengkapnya di 2.24); keduanya keluar dengan kode 1 bila ada
+    yang tidak benar.
+13. **Nama modul Swift mengikuti nama file keluaran.** Untuk membandingkan launcher di bundle
+    dengan kompilasi ulang dari sumber, pakai `-o …/MenoClipper` (nama lain membuat isi
+    `__text`/`__cstring` berbeda walau sumbernya sama). Bandingkan isi seksi dengan
+    `otool -s __TEXT __text` setelah `codesign --remove-signature` pada salinan binari.
 
