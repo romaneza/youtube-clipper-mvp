@@ -18,6 +18,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${MENOCLIPPER_APP_PATH:-$ROOT/dist/MenoClipper.app}"
 NAME="MenoClipper"
+# Versi rilis. Naikkan VERSION dan BUILD setiap kali menerbitkan rilis baru; keduanya ditulis ke
+# Info.plist dan dipakai make_dmg.sh untuk nama berkas DMG.
+VERSION="1.0.1"
+BUILD="2"
 BUILD_TMP="$ROOT/.build-app"
 PY_VERSION="3.11.17"
 PY_SRC="/usr/local/Cellar/python@3.11/$PY_VERSION/Frameworks/Python.framework/Versions/3.11"
@@ -203,8 +207,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleName</key><string>$NAME</string>
   <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
