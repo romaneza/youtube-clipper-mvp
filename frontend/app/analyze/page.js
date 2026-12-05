@@ -22,6 +22,7 @@ import {
   LANGUAGE_OPTIONS,
   describeLanguage,
   extractErrorMessage,
+  initialLayout,
   languageLooksUncertain,
 } from "../analyzeOptions";
 import { describeRect, serializeValue } from "./customLayoutMath";
@@ -289,6 +290,13 @@ export default function AnalyzePage() {
   useEffect(() => {
     if (layout === "gaming_custom" && customReady && !customLayout) setCustomEditorOpen(true);
   }, [layout, customReady, customLayout]);
+
+  // Preset Gaming di beranda membawa ?preset=… ke halaman ini; pakai layout awalnya sekali
+  // saat halaman dibuka. Pilihan layout setelah itu tetap milik pengguna.
+  useEffect(() => {
+    const presetLayoutId = initialLayout(window.location.search);
+    if (presetLayoutId) setLayout(presetLayoutId);
+  }, []);
 
   // Caption Style: gaya terakhir & template buatan pengguna diingat di browser.
   useEffect(() => {

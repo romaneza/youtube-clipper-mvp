@@ -23,6 +23,7 @@ import {
   MIN_CLIP_SECONDS,
   buildAnalyzeSettings,
   extractErrorMessage,
+  presetLayout,
   uploadWithProgress,
   validateVideoFile,
 } from "./analyzeOptions";
@@ -58,6 +59,14 @@ const PRESETS = [
     description: "Use your own preset settings",
   },
 ];
+
+// Tautan ke halaman hasil. Preset yang punya layout awal (Gaming) dibawa lewat ?preset=
+// supaya halaman itu langsung membuka layoutnya.
+function analyzeHref(jobId, preset, extra = "") {
+  const query = `job_id=${encodeURIComponent(jobId)}`;
+  const mapped = presetLayout(preset);
+  return `/analyze?${query}${mapped ? `&preset=${encodeURIComponent(preset)}` : ""}${extra}`;
+}
 
 export default function Home() {
   const router = useRouter();
@@ -377,7 +386,7 @@ export default function Home() {
       saveProject(project);
 
       setTimeout(() => {
-        router.push(`/analyze?job_id=${json.job_id}`);
+        router.push(analyzeHref(json.job_id, preset));
       }, 450);
     } catch (err) {
       setError(err.message || "Analyze failed");
@@ -602,7 +611,7 @@ export default function Home() {
       router.push(`/football?job_id=${jobId}`);
       return;
     }
-    router.push(`/analyze?job_id=${jobId}`);
+    router.push(analyzeHref(project.job_id, project.preset));
   }
 
   async function reanalyzeProject(project) {
@@ -666,7 +675,7 @@ export default function Home() {
         )
       );
 
-      router.push(`/analyze?job_id=${encodeURIComponent(id)}&refresh=1`);
+      router.push(analyzeHref(id, project.preset, "&refresh=1"));
     } catch (err) {
       setReanalyzeErrors((prev) => ({
         ...prev,

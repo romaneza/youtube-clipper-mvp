@@ -90,6 +90,26 @@ export function buildAnalyzeSettings({ clipCount, duration, customMin, customMax
   };
 }
 
+// Preset beranda yang menentukan layout awal di halaman hasil; preset lain memakai layout
+// bawaan ("center"). Nilainya = id layout di halaman /analyze (lihat LAYOUTS di analyze/page.js).
+export const PRESET_LAYOUTS = {
+  gaming: "gaming_split", // Gaming → Gameplay 70 / Facecam 30
+  "gaming-full": "gaming_overlay", // Gaming — Gameplay Full → Gameplay Penuh + Facecam Kecil
+};
+
+// Layout awal untuk sebuah preset beranda, atau "" bila presetnya tidak dikenal.
+export function presetLayout(preset) {
+  if (typeof preset !== "string" || !Object.prototype.hasOwnProperty.call(PRESET_LAYOUTS, preset)) {
+    return "";
+  }
+  return PRESET_LAYOUTS[preset];
+}
+
+// Layout awal halaman hasil dari query string-nya (?preset=…), atau "" bila tidak ada.
+export function initialLayout(search) {
+  return presetLayout(new URLSearchParams(search).get("preset"));
+}
+
 export function formatFileSize(bytes) {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n < 0) return "-";
