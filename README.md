@@ -120,6 +120,9 @@ Catatan:
 
 - File pengaturan — termasuk API key — **tidak ikut** ke dalam bundle. App menyimpannya di `~/Library/Application Support/MenoClipper/`, jadi pengaturan tetap ada setelah build ulang dan `.app` aman dibagikan.
 - Membuat DMG untuk dibagikan: `./scripts/make_dmg.sh` (menolak berjalan kalau bundle masih memuat file pengaturan).
+- Sebelum dibagikan, periksa hasilnya dengan dua skrip yang keluar dengan kode galat bila ada yang tidak benar:
+  - `./scripts/verify_relocatable.sh` — salinan bundle dijalankan sebagai pengguna baru di sandbox yang tidak boleh membaca folder proyek maupun folder rumah Anda (memastikan app bisa dipindah ke Mac lain).
+  - `python3 scripts/verify_dmg.py <berkas.dmg>` — memasang DMG baca-saja lalu memeriksa isinya: berkas terlarang, nilai API key dari file pengaturan di mesin Anda, dan path folder rumah.
 - Build gagal kalau file pengaturan sempat ikut ke bundle, jadi `.app` hasil build tidak membawa API key.
 - Bundle yang sedang dijalankan tidak perlu ditutup untuk membangun ulang: `MENOCLIPPER_APP_PATH=dist/MenoClipper-baru.app ./scripts/build_app.sh`, lalu ganti bundlenya setelah keluar dari app.
 - Ditandatangani dengan sertifikat self-signed lokal (`scripts/make_signing_cert.sh`), **bukan** Developer ID, dan tidak di-notarize. Di Mac lain: klik kanan → Open.
@@ -315,7 +318,8 @@ frontend/app/       Next.js 15 (React 19, JavaScript)
   page.js beranda · analyze/ hasil + caption editor · obs/ rekaman layar
   football/ · settings/ · useModal.js
 scripts/            build_app.sh · make_dmg.sh · launcher.swift + launcher_http.swift + main.swift
-                    slim_venv.py · bundle_ffprobe.py · make_signing_cert.sh · third_party_notices.py · selfcheck_*
+                    slim_venv.py · bundle_ffprobe.py · make_signing_cert.sh · third_party_notices.py
+                    verify_relocatable.sh · verify_dmg.py · selfcheck_*
 docs/superpowers/   spec dan rencana implementasi fitur
 PROGRESS.md         log kerja: yang selesai & teruji, yang tertunda, kendala
 ```
