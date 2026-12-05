@@ -4,3 +4,5 @@ python-multipart
 yt-dlp
 openai-whisper
 pydantic
+opencv-python-headless
+pillow
