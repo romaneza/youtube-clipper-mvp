@@ -3,18 +3,20 @@
 #
 # Pakai:  ./scripts/build_app.sh && ./scripts/make_dmg.sh
 # Hasil:  dist/MenoClipper-<versi>-macos-<arsitektur>.dmg
+# Bundle sumber mengikuti MENOCLIPPER_APP_PATH (sama dengan build_app.sh).
 #
-# Isi DMG adalah salinan bundle, bukan bundle aslinya, dan tiga hal dibedakan:
+# Isi DMG adalah salinan bundle, bukan bundle aslinya, dan empat hal dibedakan:
 # - defaults.json dikosongkan, jadi app selalu memakai folder data milik pemakai
 #   (~/Library/Application Support/MenoClipper/data), bukan path dari mesin build;
 # - ditambahkan THIRD-PARTY-NOTICES.txt + folder licenses/;
+# - file .DS_Store buangan Finder dibuang;
 # - ditandatangani ulang dengan identitas yang sama dengan build.
 # Skrip menolak berjalan kalau bundle masih memuat file pengaturan (API key).
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/dist/MenoClipper.app"
+APP="${MENOCLIPPER_APP_PATH:-$ROOT/dist/MenoClipper.app}"
 NAME="MenoClipper"
 STAGING="$ROOT/.build-app/dmg"
 
@@ -40,6 +42,8 @@ log "Menyiapkan salinan bundle di $STAGING"
 rm -rf "$STAGING"
 mkdir -p "$STAGING"
 cp -Rc "$APP" "$STAGING/$NAME.app" 2>/dev/null || cp -R "$APP" "$STAGING/$NAME.app"
+# Finder bisa menambah .DS_Store ke dalam bundle kapan saja setelah build; jangan ikut ke DMG.
+find "$STAGING" -name '.DS_Store' -type f -delete
 ln -s /Applications "$STAGING/Applications"
 STAGED_RES="$STAGING/$NAME.app/Contents/Resources"
 
@@ -94,6 +98,8 @@ codesign --force --sign "$SIGN_ID" "$STAGING/$NAME.app" >/dev/null 2>&1 || \
 codesign --verify "$STAGING/$NAME.app" 2>/dev/null || echo "PERINGATAN: verifikasi tanda tangan bundle gagal."
 
 log "Membuat DMG (kompresi bisa memakan beberapa menit)"
+# Finder bisa saja menulis .DS_Store di folder staging selama skrip berjalan.
+rm -f "$STAGING/.DS_Store"
 rm -f "$DMG"
 hdiutil create -volname "$NAME $VERSION" -srcfolder "$STAGING" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGING"

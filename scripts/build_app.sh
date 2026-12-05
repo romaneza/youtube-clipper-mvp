@@ -5,6 +5,8 @@
 # runtime Node + Python, ffmpeg/ffprobe, dan launcher menu bar (UI dibuka di browser).
 #
 # Pakai:  ./scripts/build_app.sh
+# Lokasi hasil bisa diganti lewat MENOCLIPPER_APP_PATH, mis. kalau bundle bawaan sedang
+# dijalankan dan tidak ingin ditutup selama build (make_dmg.sh mengikuti variabel yang sama).
 # Data pengguna TIDAK disalin ke dalam bundle; app memakai folder data proyek
 # yang dicatat saat build (lihat defaults.json), atau MENOCLIPPER_DATA.
 # Pengaturan + API key juga tidak ikut; pada app bundle keduanya disimpan di
@@ -14,7 +16,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/dist/MenoClipper.app"
+APP="${MENOCLIPPER_APP_PATH:-$ROOT/dist/MenoClipper.app}"
 NAME="MenoClipper"
 BUILD_TMP="$ROOT/.build-app"
 PY_VERSION="3.11.17"
@@ -220,6 +222,10 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 log "Memeriksa bundle tidak membawa pengaturan"
 leaked="$(find "$RES/backend" -maxdepth 1 -name '*_settings.json')"
 [ -z "$leaked" ] || fail "Bundle membawa file pengaturan (berisi API key): $leaked"
+
+# Finder menambah .DS_Store kapan saja, termasuk di dalam .venv proyek yang disalin utuh.
+# Buang semuanya sebelum signing supaya tidak ikut ke hasil build.
+find "$APP" -name '.DS_Store' -type f -delete
 
 # Identitas penandatanganan.
 # Sertifikat self-signed "MenoClipper Local Signing" membuat izin macOS
