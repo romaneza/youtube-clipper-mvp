@@ -259,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self = self else { return }
             defer { self.starting = false }
 
-            if !self.httpOK(backendHealthURL) {
+            if !httpOK(backendHealthURL) {
                 if self.portOpen(backendPort) {
                     self.logger.write("Port \(backendPort) dipakai proses lain; backend tidak dijalankan.")
                 } else if !self.startBackend(res: res, data: data) {
@@ -270,7 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.logger.write("Backend sudah berjalan; memakai yang ada.")
             }
 
-            if !self.httpOK(frontendURL) {
+            if !httpOK(frontendURL) {
                 if self.portOpen(frontendPort) {
                     self.logger.write("Port \(frontendPort) dipakai proses lain; frontend tidak dijalankan.")
                 } else if !self.startFrontend(res: res, data: data) {
@@ -284,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let deadline = Date().addingTimeInterval(180)
             var lastHint = ""
             while Date() < deadline {
-                if self.httpOK(backendHealthURL) && self.httpOK(frontendURL) {
+                if httpOK(backendHealthURL) && httpOK(frontendURL) {
                     self.logger.write("Server siap.")
                     self.setStatus("Berjalan di \(frontendURL.absoluteString)")
                     DispatchQueue.main.async {
@@ -295,14 +295,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     }
                     return
                 }
-                if self.portOpen(backendPort) && !self.httpOK(backendHealthURL) {
+                if self.portOpen(backendPort) && !httpOK(backendHealthURL) {
                     lastHint = "Port \(backendPort) dipakai aplikasi lain, atau backend gagal start."
                 }
-                if self.portOpen(frontendPort) && !self.httpOK(frontendURL) {
+                if self.portOpen(frontendPort) && !httpOK(frontendURL) {
                     lastHint = "Port \(frontendPort) dipakai aplikasi lain, atau frontend gagal start."
                 }
                 Thread.sleep(forTimeInterval: 0.6)
             }
+            self.logger.write(
+                "Tidak siap setelah 3 menit — backend: \(httpStatus(backendHealthURL).map(String.init) ?? "tidak terjawab"), "
+                + "frontend: \(httpStatus(frontendURL).map(String.init) ?? "tidak terjawab"), "
+                + "port \(backendPort) terbuka: \(self.portOpen(backendPort)), port \(frontendPort) terbuka: \(self.portOpen(frontendPort))"
+            )
             self.fail(lastHint.isEmpty ? "Server tidak siap dalam 3 menit." : lastHint)
         }
     }
@@ -437,40 +442,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         return result == 0
     }
+}
 
-    func httpOK(_ url: URL) -> Bool {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 2.5
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        var ok = false
-        let semaphore = DispatchSemaphore(value: 0)
-        let task = URLSession.shared.dataTask(with: request) { _, response, _ in
-            if let http = response as? HTTPURLResponse, http.statusCode < 500 {
-                ok = true
-            }
-            semaphore.signal()
+// Sumber sinyal disimpan supaya tetap hidup selama app berjalan.
+var signalSources: [DispatchSourceSignal] = []
+
+func runLauncher() {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    // Menu bar saja: tanpa ikon di Dock.
+    app.setActivationPolicy(.accessory)
+
+    // Kalau app dihentikan dari luar (kill / logout), server anak ikut dimatikan.
+    for sig in [SIGTERM, SIGINT, SIGHUP] {
+        signal(sig, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+        source.setEventHandler {
+            delegate.stopServers()
+            exit(0)
         }
-        task.resume()
-        _ = semaphore.wait(timeout: .now() + 4)
-        return ok
+        source.resume()
+        signalSources.append(source)
     }
+
+    app.run()
 }
-
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-// Menu bar saja: tanpa ikon di Dock.
-app.setActivationPolicy(.accessory)
-
-// Kalau app dihentikan dari luar (kill / logout), server anak ikut dimatikan.
-for sig in [SIGTERM, SIGINT, SIGHUP] {
-    signal(sig, SIG_IGN)
-    let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-    source.setEventHandler {
-        delegate.stopServers()
-        exit(0)
-    }
-    source.resume()
-}
-
-app.run()

@@ -183,7 +183,8 @@ if [ -n "$SRC_ICON" ] && [ -f "$SRC_ICON" ]; then
 fi
 
 log "Mengompilasi launcher"
-swiftc -O -o "$APP/Contents/MacOS/$NAME" "$ROOT/scripts/launcher.swift" \
+swiftc -O -o "$APP/Contents/MacOS/$NAME" \
+  "$ROOT/scripts/main.swift" "$ROOT/scripts/launcher.swift" "$ROOT/scripts/launcher_http.swift" \
   -framework Cocoa
 
 log "Menulis Info.plist"
