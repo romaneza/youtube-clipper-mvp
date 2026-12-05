@@ -1,32 +1,63 @@
-# YouTube Clipper MVP
+# MenoClipper ✂️
 
-Local-first YouTube clipping app for macOS.
+Aplikasi **pemotong klip video** yang jalan **lokal di Mac**. Tempel URL YouTube atau unggah video sendiri, Whisper membuat transkrip bergaris waktu, AI memilih momen yang paling layak dipotong, lalu FFmpeg merender video vertikal **9:16** dengan caption yang dibakar ke dalam video.
 
-Flow:
-1. Paste a YouTube URL.
-2. Backend downloads the video with yt-dlp.
-3. Whisper creates a timestamped transcript.
-4. The AI model scores interesting transcript windows (100% AI score); the local
-   heuristic (signals A–G) is used only when AI is unavailable. A second AI pass then
-   re-ranks the shortlist head-to-head (see *Clip scoring* below).
-5. User selects a clip.
-6. FFmpeg renders a 1080x1920 vertical MP4 with burned-in captions.
+> *Local-first clipping studio for podcasts, streams and football matches on macOS — Python + Next.js. AI is optional; nothing is uploaded anywhere you did not configure.*
 
-> Use only videos you own or have permission to download/edit. Respect YouTube's Terms and copyright.
+Output: MP4 **H.264 + AAC**, **1080×1920 (vertikal)**, CRF 20, `+faststart`.
 
-## Requirements
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-lightgrey.svg)
+![Stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20Next.js-2ea44f)
 
-- macOS 13.0 or newer (the launcher, bundled Python, and ffprobe are built with
-  `minos` 13.0; in-app window recording needs ScreenCaptureKit)
+## Kenapa lokal?
+
+- **Semua di komputer sendiri.** Video, transkrip, dan hasil render tidak diunggah ke mana pun. API hanya dipanggil kalau Anda menyiapkan AI sendiri.
+- **AI opsional.** Tanpa API key aplikasi tetap jalan penuh memakai formula lokal, dan halaman hasil selalu memberi tahu mode mana yang dipakai.
+- **Key disimpan lokal** di file yang diabaikan git, dan tidak pernah dikembalikan oleh API (yang tampil hanya `••••••` + 4 karakter terakhir).
+- **Tanpa langganan, tanpa antrean render.**
+
+## Fitur
+
+- 🎙 **Podcast Clips** — dari URL YouTube atau file lokal (`.mp4 .mov .mkv .webm .avi .m4v`, tanpa batas ukuran). Transkrip → kandidat klip → nilai → render.
+- ⚽ **Football Highlights** — mencari momen penting dari suara penonton, peluit, kata kunci komentator, dan perubahan skor di papan skor. Rangkuman pertandingan 16:9 atau klip 9:16.
+- 🖥 **Rekam layar** — rekam satu window langsung dari aplikasi (ScreenCaptureKit), atau pakai rekaman OBS yang sudah ada.
+- 🧠 **Skor klip dari AI** — lima dimensi viral (hook, puncak emosi, kejelasan mandiri, pemicu share, nilai tonton ulang), skala 0–100. Tanpa AI: formula lokal A–G.
+- ⚖️ **Juri lintas batch** — satu panggilan tambahan membandingkan para finalis secara langsung, supaya klip dari batch berbeda bisa diurutkan.
+- ✂️ **Batas klip yang tuntas** — klip tidak boleh berakhir menggantung di tengah kalimat, awal yang terlanjur di tengah pikiran digeser mundur, dan akhir diperpanjang kalau klimaksnya tepat di depan.
+- ✍️ **Caption Editor** — sunting, cari, tambah/hapus caption, **Perbaiki subtitle (AI)**, plus judul & hashtag dari AI untuk tiap klip.
+- 🔤 **8 template caption + editor gaya lengkap** — font, ukuran, warna, outline, jumlah kata, posisi, animasi. Dirender dengan libass.
+- 🖼 **8 layout 9:16** — termasuk editor area drag + resize, deteksi facecam otomatis, dan **Mediashare otomatis** yang melacak jendela PiP yang berpindah-pindah.
+- 📁 **Simpan ke folder** — hasil render bisa disalin otomatis ke folder pilihan (dialog bawaan macOS).
+- 🕘 **Recent Projects** — proyek podcast dan football bisa dibuka lagi dari beranda.
+- 📦 **App `.app`** — hidup sebagai ikon di menu bar, UI terbuka di browser. Tidak perlu terminal.
+
+## Alur kerja
+
+| Langkah | Yang terjadi |
+|---|---|
+| 1. Sumber | URL YouTube (yt-dlp), file lokal, rekaman layar, atau video pertandingan |
+| 2. Transkripsi | Whisper — lokal di Mac, atau Groq Whisper API. 20 pilihan bahasa, atau deteksi otomatis |
+| 3. Kandidat | Jendela 10–90 detik; kumpulan kandidat = 3× jumlah klip yang diminta (12–60) |
+| 4. Penilaian | AI (opsional) atau formula lokal A–G, lalu juri lintas batch |
+| 5. Editor | Pilih klip, atur caption dan layout, buat klip manual |
+| 6. Render | 1080×1920 MP4 → pratinjau → simpan ke folder |
+
+## Instalasi
+
+Butuh:
+
+- macOS 13 atau lebih baru
 - Python 3.11+
 - Node.js 20+
-- ffmpeg
-- yt-dlp
-
-Install:
+- FFmpeg **dengan libass** (dipakai untuk caption). Cek: `ffmpeg -filters | grep " ass "`
+- Xcode Command Line Tools (`xcode-select --install`) — untuk helper rekam layar dan build `.app`
 
 ```bash
-brew install ffmpeg yt-dlp
+git clone https://github.com/romaneza/youtube-clipper-mvp.git
+cd youtube-clipper-mvp
+
+brew install ffmpeg
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
@@ -36,143 +67,251 @@ npm install
 cd ..
 ```
 
-## Build the macOS app
+Model Whisper diunduh otomatis saat pertama dipakai ke `~/.cache/whisper`.
 
-```bash
-./scripts/build_app.sh
-open dist/MenoClipper.app
-```
+### Jalankan (mode pengembangan)
 
-The script produces `dist/MenoClipper.app`, a self-contained bundle. Opening it starts
-the backend and frontend, then opens the UI in your default browser at
-http://127.0.0.1:3000. There is no separate window and no setup step.
-
-A menu-bar icon (**M**) stays while the app runs:
-
-- **Buka MenoClipper** — open the UI in the browser again
-- **Muat Ulang Server** — restart both servers
-- **Buka Folder Log** — `~/Library/Logs/MenoClipper/`
-- **Buka saat login** — start MenoClipper automatically when you log in (toggle)
-- **Keluar MenoClipper** — stop both servers and quit
-
-Quitting from the menu (or force-quitting the app) stops both servers.
-
-What goes inside:
-
-- `Contents/Resources/frontend` — Next.js standalone server
-- `Contents/Resources/backend` — FastAPI app
-- `Contents/Resources/venv` + `python` — Python runtime with only the packages the
-  backend imports (`scripts/slim_venv.py` prunes the rest)
-- `Contents/Resources/bin` — `node`, `ffmpeg` (libass), `ffprobe` + its dylibs
-- `Contents/MacOS/MenoClipper` — Swift launcher (menu bar, opens the browser)
-
-User data stays outside the bundle. `Contents/Resources/defaults.json` records the
-project `data/` folder captured at build time; override it with `MENOCLIPPER_DATA`.
-
-Logs: `~/Library/Logs/MenoClipper/`.
-
-The bundle is signed with a local self-signed certificate, not notarized. Create it once
-with `./scripts/make_signing_cert.sh`; keeping the same certificate means macOS
-permissions (Screen Recording) survive rebuilds. On another Mac, right-click → Open (or
-`xattr -dr com.apple.quarantine MenoClipper.app`). It is also built for the architecture
-of the machine that runs the build.
-
-Run backend:
+Terminal 1 — backend di `127.0.0.1:8000`:
 
 ```bash
 source .venv/bin/activate
-uvicorn backend.main:app --reload --port 8000
+uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run frontend in another terminal:
+Terminal 2 — frontend di `localhost:3000`:
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-Open http://localhost:3000
+Buka http://localhost:3000. Setelah mengubah file Python, restart uvicorn; setelah mengubah JS/CSS, `npm run build` bila memakai `npm start`.
 
-## Environment
+### Bangun app macOS
 
-Copy `.env.example` to `.env`.
+```bash
+./scripts/build_app.sh        # ±9 menit → dist/MenoClipper.app
+open dist/MenoClipper.app
+```
 
-AI scoring is optional but recommended. Without an API key (or when the provider returns
-an error such as `HTTP 429`), the app still works and falls back to the local A–G
-heuristic, and the UI says so in the analysis notice.
+Aplikasi menjalankan backend dan frontend sendiri lalu membuka UI di browser default (`http://127.0.0.1:3000`). Tidak ada jendela sendiri; aplikasi hidup sebagai ikon **M** di menu bar:
 
-## Clip scoring
+- **Buka MenoClipper** — buka UI lagi
+- **Muat Ulang Server** — restart backend + frontend
+- **Buka Folder Log** — `~/Library/Logs/MenoClipper/`
+- **Buka saat login** — mulai otomatis saat login
+- **Keluar MenoClipper** — matikan kedua server
 
-Scoring runs in two stages.
+Isi bundle: frontend Next.js standalone, backend FastAPI, runtime Python 3.11 + venv yang sudah dipangkas (`scripts/slim_venv.py`), Node, ffmpeg (libass), ffprobe + dylib-nya, dan ikon. Data pengguna tetap di luar bundle.
 
-1. **Per-clip scoring.** Candidates are sent to the AI in small batches. Each clip gets
-   five dimensions scored 0–10 — hook strength, emotional peak, standalone clarity, share
-   trigger, rewatch value — and the total (0–50) is scaled to 0–100. The prompt is
-   explicitly calibrated: the model is told its scores will be compared against clips from
-   other batches, must not inflate scores to pass a threshold, and is given a strict
-   example (`9/7/9/8/6 = 39/50`, not 48).
-2. **Cross-batch re-rank.** Batch scores are produced independently and are not
-   comparable, so one extra cheap call acts as a judge over the shortlist
-   (`clip count × 2` candidates). It sees duration, topic, reasoning, and the first/last
-   220 characters of each clip — never the old scores — and returns only an ordering.
-   That order is stored as `judge_rank` and decides which clips are selected.
+Catatan:
 
-If the judge call fails for any reason (timeout, malformed JSON, no key), ranking falls
-back to the raw scores and nothing is lost. `score` and `ai_score` are always kept as
-computed; the judge changes order only.
+- Ditandatangani dengan sertifikat self-signed lokal (`scripts/make_signing_cert.sh`), **bukan** Developer ID, dan tidak di-notarize. Di Mac lain: klik kanan → Open.
+- Dibangun untuk arsitektur mesin yang menjalankan build-nya.
+- Memakai port 8000 dan 3000.
 
-When AI is unavailable, `score` is the local A–G heuristic and `scoring_mode` is
-`"local"`; when AI is used it is `"ai"`. Both are stored per clip for debugging. If only
-some batches succeed, the analysis notice says how many clips were AI-scored, so a mixed
-AI/local ranking is never presented as fully AI.
+## Pemakaian
 
-## Clip boundaries
+### 1. Podcast Clips
 
-Every candidate window must end on a sentence that is actually finished. A compact
-closure score (punctuation, hanging prepositions/conjunctions/modals, transitive verb
-suffixes, trailing numbers, closing particles) decides whether a segment may end a clip;
-if no candidate passes, the old punctuation/pause rule is used so the list is never empty.
+1. Di beranda pilih **🎙 Podcast Clips**, lalu tempel URL YouTube atau pilih **Upload Video Lokal**.
+2. Atur preset, jumlah klip, durasi target, dan bahasa video.
+3. Tekan analisis. Hasilnya terbuka di `/analyze`: daftar klip berurut, tiap klip lengkap dengan skor, topik, dan alasannya.
+4. Ganti bahasa lalu **Analisis Ulang** kalau transkrip meleset.
 
-On top of that, windows that start mid-thought ("Karena…", "Tapi…") are shifted back up
-to three segments when duration allows, and an end that lands right before a payoff
-("ternyata…", "akhirnya…", "…juta") is extended over it, within the clip duration limit.
-AI-suggested end times get the same closure check: if the suggested last segment hangs,
-the next finished segment within 8 seconds is used instead.
+Mode kerja di halaman hasil: **AI Clips** (klip pilihan AI) · **Manual Clip** (atur awal/akhir sendiri) · **Caption** (buka Caption Editor).
 
-Each segment also carries `nrg` / `nrg_peak` (RMS energy normalized per video, 0–1) for
-new transcriptions. It is only supporting evidence for the AI and never changes the
-score weights.
+### 2. Menyiapkan AI (opsional)
 
-## Studio clips (`/obs`)
+Buka **Pengaturan AI** di beranda. Tab **AI Scoring**:
 
-Besides YouTube clips, the app can record a window and render a 9:16 clip from that recording:
+- Preset penyedia: **Google Gemini**, **TokenHarbor**, atau **Lainnya** (semua endpoint yang kompatibel dengan OpenAI `chat/completions`, wajib HTTPS).
+- Isi API key, nyalakan **AI aktif**, tekan **Test**, lalu **Simpan**. Daftar model bisa dimuat dari penyedia.
+- **Local fallback**: kalau AI gagal (kuota, jaringan, jawaban rusak), analisis tetap jalan memakai formula lokal dan alasannya tampil di halaman hasil.
 
-1. Open `/obs`, pick a window, and record (ScreenCaptureKit).
-2. Mark IN / OUT on the recording.
-3. Pick a layout, subtitles, language, and optional source watermark.
-4. Render, inspect the preview pop up, and optionally copy the file to the output folder.
+Tab **Transkripsi**: **Lokal (di komputer)** dengan openai-whisper, atau **API (Groq)** dengan `whisper-large-v3-turbo` / `whisper-large-v3`. Audio panjang otomatis dipotong di bawah batas 25 MB Groq.
 
-Layouts: landscape + blur, center crop, talking head, multicam auto, 2 speaker,
-media share, **media share auto**, and reaction custom.
+### 3. Caption Editor
 
-**Media share auto** tracks the picture-in-picture window (the video being watched)
-across the clip and renders one area per segment, so the PiP stays framed even when
-it moves during the live stream. The UI shows the detected segments plus sample
-frames with the area box drawn, so results can be checked before rendering.
+- Sunting teks, cari, tambah atau hapus caption; timestamp dan jumlah segmen tetap terkendali.
+- **Perbaiki subtitle (AI)**: memperbaiki ejaan, tanda baca, kapitalisasi, dan nama/istilah di seluruh transkrip per 40 segmen. Tidak menerjemahkan; jawaban AI yang tidak lolos validasi memakai teks asli.
+- **Buat judul dan hashtag dengan AI** untuk satu klip.
+- Panel gaya: pilih template, lalu ubah font, ukuran, warna, outline, bayangan, kotak highlight, jumlah kata per caption, spasi, dan posisi. Gaya buatan sendiri bisa disimpan sebagai template (maks. 20, di browser).
 
-## Studio requirements
+### 4. Rekaman layar (`/obs`)
 
-The studio features need the bundled ScreenCaptureKit helper
-(`backend/window_capture.swift`, built on first use) and an ffmpeg build with libass
-for burned-in captions (`~/bin/ffmpeg-ass/ffmpeg` here).
+1. Pilih window dari daftar lalu **rekam** (perlu izin Screen Recording), atau pilih rekaman yang sudah ada. Rekaman OBS di `~/Movies` dan hasil rekam aplikasi muncul di daftar yang sama.
+2. Putar, lalu tandai **IN** / **OUT**.
+3. Pilih layout, template caption, bahasa, dan watermark sumber (nama channel + ikon YouTube).
+4. **Render klip** → pratinjau terbuka sebagai pop-up → **Simpan ke folder**.
 
-## Current state
+Kalau audio bergeser secara tetap sepanjang rekaman, isi **Geser audio (detik)** lalu simpan.
 
-`PROGRESS.md` is the working log: what is finished and tested, what is pending, known
-constraints, and the checklist for a new session. Read it before changing anything —
-several behaviours there look like bugs but are deliberate.
+### 5. Football Highlights
 
-Clip selection now includes calibrated AI scores, a cross-batch judge, sentence-closure
-boundaries with start/payoff adjustment, and optional audio-energy signals. The bundle in
-`dist/` needs a rebuild (`./scripts/build_app.sh`) to pick up code changes.
+1. Di beranda pilih **⚽ Football Highlights**, masukkan URL atau unggah video pertandingan.
+2. Pilih mode (**strict / balanced / many**), jumlah klip maksimal (sampai 40), sensitivitas, transkripsi komentator (puncak saja atau sepanjang pertandingan), bahasa (id / en / otomatis), dan area papan skor (otomatis atau manual).
+3. Analisis berjalan di latar belakang dengan status per tahap — pertandingan penuh bisa makan belasan menit.
+4. Di halaman hasil: daftar event (gol, penalti, kartu merah, peluang emas, penyelamatan kiper, …) yang bisa dipangkas, klip manual, koreksi area papan skor, diagnostik, dan render.
+5. **Match highlight**: satu video 16:9 1920×1080 30 fps berisi gol, kick-off, peluit akhir, dan adu penalti bila skor imbang.
 
+Membaca angka di papan skor memakai OCR — butuh `tesseract` (`brew install tesseract`); tanpa itu pencarian skor lewat papan skor dilewati.
+
+### 6. Simpan hasil dan proyek
+
+- **Simpan ke folder** menyalin file hasil render yang sedang ditampilkan ke folder pilihan. Foldernya harus absolut dan berada di dalam Home atau di `/Volumes`. Gagal menyalin tidak membatalkan render.
+- **Recent Projects** menampilkan 50 proyek terbaru (podcast dan football). Menghapus proyek menghapus folder dan render-nya, tetapi tidak salinan yang sudah Anda simpan ke folder sendiri.
+
+## Cara kerja pemilihan klip
+
+### Skor
+
+Kandidat dikirim ke AI per batch kecil. Tiap klip dinilai pada lima dimensi 0–10 — kekuatan hook, puncak emosi, kejelasan mandiri, pemicu share, nilai tonton ulang — dan totalnya (0–50) diskalakan ke 0–100. Promptnya dikalibrasi: model diberi tahu skornya akan dibandingkan dengan batch lain, dilarang menaikkan skor agar lolos ambang, dan diberi contoh skor yang ketat. Sebelum menilai, AI boleh mengoreksi kata yang salah dengar di transkrip — hanya saran dengan keyakinan ≥ 0,85 yang dipakai.
+
+Setiap klip juga mendapat topik, alasan, judul viral, caption, dan hashtag (maks. 5).
+
+### Juri lintas batch
+
+Skor dari batch berbeda tidak sebanding, jadi satu panggilan tambahan bertindak sebagai juri: ia melihat durasi, topik, alasan, dan cuplikan awal/akhir para finalis sekaligus — **tanpa** skor lama — lalu mengembalikan urutan. Urutan itulah yang menentukan klip terpilih. Kalau panggilan juri gagal, urutan skor lama dipakai dan tidak ada yang hilang.
+
+### Batas klip
+
+- **Akhir tuntas**: skor *closure* (tanda baca, kata sambung/preposisi/modal yang menggantung, angka di akhir) menentukan apakah sebuah segmen boleh menjadi akhir klip. Kalau tidak ada yang lolos, aturan lama (tanda baca / jeda ≥ 0,6 s) dipakai supaya daftar tidak pernah kosong.
+- **Awal**: klip yang terlanjur mulai di tengah pikiran ("Karena…", "Tapi…") digeser mundur sampai 3 segmen selama durasi masih muat.
+- **Payoff**: akhir yang jatuh tepat sebelum klimaks ("ternyata…", "…juta") diperpanjang sampai kalimat tuntas, dalam batas durasi.
+- **Energi audio**: tiap segmen membawa `nrg` (RMS ternormalisasi per video) sebagai pendukung emosi — tidak mengubah bobot skor.
+
+### Kalau AI tidak tersedia
+
+Formula lokal A–G tetap memilih klip, dan catatan di halaman hasil menyebut mode yang dipakai, termasuk kalau hanya sebagian batch yang dinilai AI. Video tanpa ucapan jatuh ke klip visual yang diurutkan dari gerak dan perubahan scene.
+
+## Referensi
+
+### Layout 9:16
+
+| id | Label | Di mana | Catatan |
+|---|---|---|---|
+| `center` | Center Crop | `/analyze`, `/obs` | Crop vertikal, mengikuti wajah pada close-up |
+| `talking_head` | Talking Head | `/analyze`, `/obs` | Satu orang; fokus bisa digeser kiri/kanan |
+| `blur_landscape` | Landscape + Background Blur | `/analyze`, `/obs` | Video utuh di tengah, latar diburamkan |
+| `multicam_auto` | Podcast — Multi-Kamera (otomatis) | `/analyze`, `/obs` | 1 orang: crop ke wajah; 2+ orang / shot lebar: landscape + blur |
+| `split_two` | Podcast — Split 2 Speaker | `/analyze`, `/obs` | Dua orang atas/bawah, posisi tetap |
+| `gaming_split` | Gaming — Gameplay 70 / Facecam 30 | `/analyze` | |
+| `gaming_overlay` | Gaming — Gameplay Penuh + Facecam Kecil | `/analyze` | |
+| `gaming_custom` | Gaming — Custom / Reaction custom | `/analyze`, `/obs` | Editor drag + resize, rasio 70:30 / 65:35 / 60:40, deteksi facecam otomatis |
+| `media_share` | Mediashare | `/obs` | Video yang ditonton utuh di atas, reaksi di bawah (rasio 30:70 – 60:40) |
+| `media_share_auto` | Mediashare otomatis | `/obs` | Jendela PiP dilacak per segmen; cek tiap 1 / 2 / 3 detik |
+
+### Template caption
+
+| id | Nama | Karakter |
+|---|---|---|
+| `classic` | Classic | Caption biasa |
+| `hormozi` | Alex Hormozi | Huruf besar, kata aktif menyala kuning |
+| `typewriter` | Aesthetic Typewriter | Huruf muncul satu per satu |
+| `karaoke` | Karaoke | Warna menyapu kata demi kata |
+| `pop` | Pop Bounce | Satu kata membesar dengan hentakan |
+| `minimal` | Minimal Fade | Halus, huruf kecil, naik pelan |
+| `neon` | Neon Glow | Teks bercahaya |
+| `box` | Box Highlight | Kotak pindah ke kata aktif |
+
+Animasi: `static`, `hormozi`, `pop`, `karaoke`, `typewriter`, `fade`, `neon`, `box`.
+Editor gaya lengkap hanya ada di `/analyze`; `/obs` memakai 8 template ini apa adanya. Caption dibatasi maksimal dua baris, dan timing per kata adalah perkiraan (bukan word-level).
+
+### Pintasan keyboard
+
+| Tombol | Fungsi |
+|---|---|
+| `Esc` | Tutup dialog |
+| `Tab` / `Shift+Tab` | Fokus berpindah di dalam dialog saja |
+| `←` / `→` | Geser pegangan klip manual |
+| `Shift+←` / `Shift+→` | Geser 5× lebih jauh |
+
+### Environment variable
+
+| Variabel | Default | Fungsi |
+|---|---|---|
+| `WHISPER_MODEL` | `small` | Model Whisper lokal |
+| `MAX_UPLOAD_MB` | `0` (tanpa batas) | Batas ukuran unggahan dalam MB |
+| `OBS_RECORDINGS_DIR` | `~/Movies` | Folder rekaman yang dipindai |
+| `MENOCLIPPER_FFMPEG` / `MENOCLIPPER_FFPROBE` | `~/bin/ffmpeg-ass/…` atau PATH | Lokasi binary ffmpeg/ffprobe |
+| `MENOCLIPPER_DATA` | folder `data/` proyek | Folder data pengguna (bundle) |
+| `MENOCLIPPER_SETTINGS` | `backend/output_settings.json` | File pengaturan folder simpan |
+
+### Endpoint utama
+
+```
+Analisis      POST /api/analyze            YouTube URL → transkrip → klip → skor
+              POST /api/analyze-upload     file lokal
+              POST /api/reanalyze/{job_id} analisis ulang (mis. ganti bahasa)
+              GET  /api/analysis/{job_id}  hasil tersimpan
+AI            GET|POST /api/ai-settings    penyedia, key, fallback
+              POST /api/ai-settings/test | /models
+              POST /api/ai-title           judul + hashtag satu klip
+              POST /api/correct-captions/{job_id}   koreksi subtitle per batch
+Transkripsi   GET|POST /api/transcription-settings   lokal / Groq
+Caption       GET  /api/caption-fonts | /api/caption-font-file/{filename}
+Render        POST /api/render            klip 9:16 (layout + caption + badge)
+              POST /api/renders/save      salin render ke folder output
+              GET  /api/layout-preview/{job_id} · /api/source-frame/{job_id}
+              POST /api/detect-facecam
+Rekaman       GET  /api/capture/windows · POST /api/capture/start · /{id}/stop
+              GET  /api/obs/recordings    rekaman OBS + aplikasi
+              POST /api/obs/render | /api/obs/clip | /api/obs/shift-audio
+              GET  /api/recording-info | /api/recording-frame | /api/recording-media-plan
+Football      POST /api/football/analyze | /analyze-upload | /reanalyze/{id} | /rescore/{id}
+              GET  /api/football/status/{id} | /result/{id} | /projects | /frame/{id}
+              GET|POST /api/football/scoreboard/{id}
+              POST /api/football/match-highlight | /api/football/render
+Lainnya       GET  /api/projects · DELETE /api/projects/{job_id}
+              GET|POST /api/output-settings · /api/output-settings/pick-folder | /open
+              GET  /api/health · /api/upload-config
+```
+
+## Keterbatasan yang diketahui
+
+- **"Skor 100% AI" berlaku bila AI aktif dan berhasil.** Kalau sebagian batch gagal, hasilnya campuran AI/lokal dan itu dinyatakan di halaman hasil.
+- AI tidak dicoba ulang saat `401/403/404/429` — periksa key/kuota di Pengaturan AI.
+- **Mediashare otomatis** bergantung pada tepi jendela PiP yang stabil; PiP tanpa tepi jelas atau sangat kecil bisa terlewat (UI menandainya, dan render jatuh ke area manual).
+- **Deteksi wajah/facecam** bisa tertipu wajah di dalam video yang ditonton. Untuk kontrol penuh, pakai layout custom.
+- **Football** tidak memakai model pengenalan aksi; bobot skornya belum dikalibrasi dan smart crop-nya bersifat eksperimental.
+- ScreenCaptureKit hanya mengirim frame saat konten berubah, jadi frame rate rekaman mengikuti isi window. Sesi rekaman hilang kalau backend restart (file di disk aman).
+- Pratinjau caption di browser adalah perkiraan; hasil sebenarnya dirender libass.
+- Uji otomatis masih minim — hanya `scripts/selfcheck_subtitle_ai.py`. Selebihnya diuji manual.
+- Halaman `/settings` baru menyimpan preferensi di browser dan belum diterapkan ke render.
+
+## Struktur proyek
+
+```
+backend/            FastAPI
+  main.py           endpoint, pipeline analisis & render podcast, plan_clips
+  ai_scoring.py     koreksi transkrip, skor viral, juri lintas batch
+  subtitle_ai.py    koreksi subtitle dengan AI
+  transcription.py  Whisper lokal / Groq Whisper API
+  captions.py       template caption → ASS
+  layouts.py        filter graph 9:16 · mediashare.py pelacakan PiP · multicam.py, facecam.py
+  screen_capture.py + window_capture.swift   rekam window (ScreenCaptureKit)
+  obs_recordings.py daftar rekaman OBS, potong, geser audio
+  football_*.py     pipeline Football Highlights
+  savedir.py        folder output
+frontend/app/       Next.js 15 (React 19, JavaScript)
+  page.js beranda · analyze/ hasil + caption editor · obs/ rekaman layar
+  football/ · settings/ · useModal.js
+scripts/            build_app.sh · launcher.swift · slim_venv.py · bundle_ffprobe.py · make_signing_cert.sh
+docs/superpowers/   spec dan rencana implementasi fitur
+PROGRESS.md         log kerja: yang selesai & teruji, yang tertunda, kendala
+```
+
+Uji cepat tanpa jaringan:
+
+```bash
+.venv/bin/python scripts/selfcheck_subtitle_ai.py     # → OK
+```
+
+## Catatan pemakaian
+
+Gunakan hanya video yang Anda miliki atau punya izin untuk mengunduh dan mengedit. Hormati Ketentuan YouTube dan hak cipta.
+
+## Lisensi
+
+MIT — lihat [LICENSE](LICENSE).
