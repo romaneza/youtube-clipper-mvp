@@ -6,10 +6,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-SETTINGS_FILE = ROOT / "ai_settings.json"
+try:
+    from .appenv import user_settings_dir
+except ImportError:  # dijalankan dari folder backend/
+    from appenv import user_settings_dir
+# App bundle menyimpan pengaturan di luar bundle (lihat appenv.py), supaya API key tidak pernah
+# ikut ke hasil build dan tetap ada setelah app dibangun ulang.
+SETTINGS_FILE = user_settings_dir() / "ai_settings.json"
 
 GEMINI_HOST = "generativelanguage.googleapis.com"
 AI_SCORE_TIMEOUT = 150       # detik; jawaban skor bisa ribuan token
@@ -69,8 +73,9 @@ def save_settings(data):
     if not current["model"]:
         raise ValueError("Model ID wajib diisi.")
 
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_path = tempfile.mkstemp(
-        prefix=".ai_settings_", dir=str(ROOT)
+        prefix=".ai_settings_", dir=str(SETTINGS_FILE.parent)
     )
     try:
         os.fchmod(fd, 0o600)

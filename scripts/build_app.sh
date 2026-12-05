@@ -2,11 +2,14 @@
 # Membangun MenoClipper.app (macOS, Intel/Apple Silicon sesuai mesin build).
 #
 # Hasil: dist/MenoClipper.app — berisi frontend Next.js, backend FastAPI,
-# runtime Node + Python, ffmpeg/ffprobe, dan launcher native (WKWebView).
+# runtime Node + Python, ffmpeg/ffprobe, dan launcher menu bar (UI dibuka di browser).
 #
 # Pakai:  ./scripts/build_app.sh
 # Data pengguna TIDAK disalin ke dalam bundle; app memakai folder data proyek
 # yang dicatat saat build (lihat defaults.json), atau MENOCLIPPER_DATA.
+# Pengaturan + API key juga tidak ikut; pada app bundle keduanya disimpan di
+# ~/Library/Application Support/MenoClipper (lihat backend/appenv.py).
+# DMG untuk dibagikan: ./scripts/make_dmg.sh
 
 set -euo pipefail
 
@@ -65,11 +68,24 @@ rsync -a \
   --exclude '__pycache__/' \
   --exclude '*.pyc' \
   --exclude '*.bak' \
+  --exclude '*.bak-*' \
   --exclude '*.backup*' \
   --exclude '*.before-*' \
+  --exclude '*.source-position-backup' \
+  --exclude '.DS_Store' \
+  --exclude 'ai_settings.json' \
+  --exclude 'transcription_settings.json' \
   --exclude 'output_settings.json' \
   --exclude 'bin/window_capture' \
   "$ROOT/backend/" "$RES/backend/"
+
+# Jangan bawa pengaturan: file ini memuat API key milik si pemakai. Pada app bundle
+# pengaturan hidup di luar bundle (MENOCLIPPER_USER_SETTINGS, lihat backend/appenv.py).
+for name in ai_settings.json transcription_settings.json output_settings.json; do
+  if [ -e "$RES/backend/$name" ]; then
+    fail "$name tidak boleh ikut ke bundle"
+  fi
+done
 
 log "Membangun helper rekam layar"
 ( cd "$ROOT" && .venv/bin/python -c "from backend import screen_capture; print(screen_capture.ensure_binary())" )
@@ -199,6 +215,10 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+
+log "Memeriksa bundle tidak membawa pengaturan"
+leaked="$(find "$RES/backend" -maxdepth 1 -name '*_settings.json')"
+[ -z "$leaked" ] || fail "Bundle membawa file pengaturan (berisi API key): $leaked"
 
 # Identitas penandatanganan.
 # Sertifikat self-signed "MenoClipper Local Signing" membuat izin macOS

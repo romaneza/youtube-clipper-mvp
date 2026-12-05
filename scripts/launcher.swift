@@ -220,9 +220,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return candidate
             }
         }
+        return defaultSupportDir().appendingPathComponent("data", isDirectory: true)
+    }
+
+    // Pengaturan + API key disimpan di luar bundle, supaya tidak pernah ikut ke hasil build
+    // dan tetap ada setelah app dibangun ulang. Backend membacanya lewat MENOCLIPPER_USER_SETTINGS.
+    func resolveSettingsDir() -> URL {
+        if let raw = ProcessInfo.processInfo.environment["MENOCLIPPER_USER_SETTINGS"], !raw.isEmpty {
+            return URL(fileURLWithPath: raw, isDirectory: true)
+        }
+        return defaultSupportDir()
+    }
+
+    func defaultSupportDir() -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return support.appendingPathComponent(appName, isDirectory: true)
-            .appendingPathComponent("data", isDirectory: true)
     }
 
     func bootstrap() {
@@ -308,10 +320,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         var env = ProcessInfo.processInfo.environment
+        let settings = resolveSettingsDir()
+        try? FileManager.default.createDirectory(atPath: settings.path, withIntermediateDirectories: true)
+        logger.write("pengaturan: \(settings.path)")
         env["PYTHONHOME"] = res.appendingPathComponent("python").path
         env["PYTHONUNBUFFERED"] = "1"
         env["MENOCLIPPER_DATA"] = data.path
         env["MENOCLIPPER_SETTINGS"] = data.appendingPathComponent("output_settings.json").path
+        env["MENOCLIPPER_USER_SETTINGS"] = settings.path
         env["MENOCLIPPER_FFMPEG"] = res.appendingPathComponent("bin/ffmpeg").path
         env["MENOCLIPPER_FFPROBE"] = res.appendingPathComponent("bin/ffprobe").path
         env["PATH"] = res.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin"

@@ -1,6 +1,7 @@
 """Mode transkripsi: Whisper lokal atau Groq Whisper API.
 
-Pengaturan disimpan di backend/transcription_settings.json (tanpa API key di respons).
+Pengaturan disimpan di folder pengaturan pengguna (backend/transcription_settings.json saat
+dijalankan dari source, atau folder MENOCLIPPER_USER_SETTINGS pada app bundle), tanpa API key di respons.
 Audio diekstrak dengan ffmpeg ke FLAC 16 kHz mono; untuk Groq, audio panjang dipotong
 otomatis menjadi beberapa bagian di bawah batas 25 MB lalu timestamp-nya digabung.
 """
@@ -16,8 +17,12 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-SETTINGS_FILE = ROOT / "transcription_settings.json"
+try:
+    from .appenv import user_settings_dir
+except ImportError:  # dijalankan dari folder backend/
+    from appenv import user_settings_dir
+# Pada app bundle pengaturan hidup di luar bundle (lihat appenv.py).
+SETTINGS_FILE = user_settings_dir() / "transcription_settings.json"
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_MODELS = ("whisper-large-v3-turbo", "whisper-large-v3")
@@ -54,7 +59,8 @@ def save_settings(data):
     if new_key:
         current["api_key"] = new_key
 
-    fd, temp_path = tempfile.mkstemp(prefix=".transcription_settings_", dir=str(ROOT))
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(prefix=".transcription_settings_", dir=str(SETTINGS_FILE.parent))
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
