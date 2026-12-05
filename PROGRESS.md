@@ -288,6 +288,35 @@ Perbaikan:
   pertama dipakai (`screen_capture.ensure_binary`), jadi clone baru tetap jalan.
 - Dua file backup yang dibuang dari git disimpan di `backups/dari-git-20261205/`.
 - Ditambahkan `LICENSE` (MIT); README ditulis ulang.
+- `requirements.txt` dilengkapi `opencv-python-headless` dan `pillow` (sebelumnya tidak tercantum
+  padahal diimpor `main.py`, jadi clone baru gagal import).
+
+### 2.22 Key & pengaturan keluar dari bundle (5 Desember 2026)
+Masalah: `build_app.sh` menyalin `backend/` tanpa mengecualikan `ai_settings.json` dan
+`transcription_settings.json`, jadi setiap build `.app` membawa API key asli. Pengaturan yang diisi
+lewat UI app juga tersimpan di dalam bundle, sehingga hilang tiap build ulang.
+- `backend/appenv.py` (baru): `user_settings_dir()` — folder dari `MENOCLIPPER_USER_SETTINGS` bila
+  diisi, jika tidak folder `backend/`. `ai_scoring.SETTINGS_FILE` dan `transcription.SETTINGS_FILE`
+  memakainya; penyimpanan membuat foldernya bila belum ada (hak akses file tetap 600).
+- `launcher.swift`: `resolveSettingsDir()` → `~/Library/Application Support/MenoClipper` (atau env
+  yang sama); foldernya dibuat saat backend dijalankan dan path-nya diteruskan lewat env.
+- `build_app.sh`: mengecualikan `ai_settings.json`, `transcription_settings.json`,
+  `output_settings.json`, `.DS_Store`, `*.bak-*`, `*.source-position-backup`; build **gagal** bila
+  `*_settings.json` tetap ada di `Resources/backend` (dicek setelah rsync dan sebelum signing).
+- `scripts/make_dmg.sh` (baru): DMG dari **salinan** bundle — `defaults.json` dikosongkan (app
+  memakai folder data pemakai), ditambah `THIRD-PARTY-NOTICES.txt` + `licenses/`
+  (`scripts/third_party_notices.py`), ditandatangani ulang dengan identitas build. Menolak berjalan
+  bila bundle memuat file pengaturan. Hasil: `dist/MenoClipper-<versi>-macos-<arsitektur>.dmg`.
+- `scripts/selfcheck_settings_location.py` (baru): lokasi file pengaturan di kedua mode, simpan +
+  baca ulang ke folder sementara, hak akses 600, dan key uji tidak bocor ke file asli.
+- Migrasi di mesin ini: key yang tadinya hanya ada di dalam bundle lama disalin ke
+  `~/Library/Application Support/MenoClipper/` (hak akses 600, checksum cocok) sebelum build ulang.
+  Mode pengembangan tetap memakai `backend/ai_settings.json` dan
+  `backend/transcription_settings.json` — dua salinan terpisah seperti sebelumnya (app bundle dan
+  source tidak berbagi pengaturan).
+- Catatan lisensi: bundle membawa ffmpeg/ffprobe (GPL-3.0-or-later), libx264/x265 (GPL-2.0-or-later)
+  dan pustaka lain; teks GPLv3 + lisensi Node disertakan di `Resources/licenses/`, teks lisensi
+  paket Python ada di tiap `*.dist-info` di dalam venv bundle.
 
 
 ---
@@ -465,4 +494,6 @@ POST /api/correct-captions/{job_id}        → koreksi subtitle satu batch denga
     runtime (`ai_settings.json`, `transcription_settings.json`, `output_settings.json`) ke git —
     semuanya sudah diabaikan `.gitignore`, jadi jangan memaksa dengan `git add -f`. Commit memakai
     alamat noreply GitHub (`git config --local user.email` di repo ini).
+12. **Membagikan app:** pakai `./scripts/make_dmg.sh`. Jangan meng-zip `dist/MenoClipper.app`
+    secara manual — periksa dulu tidak ada `Resources/backend/*_settings.json` di dalamnya.
 

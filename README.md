@@ -14,8 +14,14 @@ Output: MP4 **H.264 + AAC**, **1080×1920 (vertikal)**, CRF 20, `+faststart`.
 
 - **Semua di komputer sendiri.** Video, transkrip, dan hasil render tidak diunggah ke mana pun. API hanya dipanggil kalau Anda menyiapkan AI sendiri.
 - **AI opsional.** Tanpa API key aplikasi tetap jalan penuh memakai formula lokal, dan halaman hasil selalu memberi tahu mode mana yang dipakai.
-- **Key disimpan lokal** di file yang diabaikan git, dan tidak pernah dikembalikan oleh API (yang tampil hanya `••••••` + 4 karakter terakhir).
+- **Key disimpan lokal** — di `~/Library/Application Support/MenoClipper/` pada app bundle, atau di file yang diabaikan git saat dijalankan dari source — dan tidak pernah dikembalikan oleh API (yang tampil hanya `••••••` + 4 karakter terakhir).
 - **Tanpa langganan, tanpa antrean render.**
+
+## Unduh
+
+Build siap pakai ada di halaman [Releases](https://github.com/romaneza/youtube-clipper-mvp/releases/latest) (DMG, macOS Intel). App-nya tidak ditandatangani dengan Developer ID, jadi buka dengan **klik kanan → Open**; di macOS 15 atau lebih baru lewat *System Settings → Privacy & Security → Open Anyway*. Di Apple Silicon berjalan lewat Rosetta 2 (belum diuji).
+
+Setelah dibuka, MenoClipper hidup sebagai ikon **M** di menu bar dan UI-nya terbuka di browser (`http://127.0.0.1:3000`). Kalau lebih suka menjalankan dari source, lanjut ke Instalasi.
 
 ## Fitur
 
@@ -69,7 +75,7 @@ cd ..
 
 Model Whisper diunduh otomatis saat pertama dipakai ke `~/.cache/whisper`.
 
-Belum ada installer siap unduh, jadi ada dua cara memakai MenoClipper: **jalankan lewat browser** (disarankan, paling ringan) atau **bangun app `.app`** sendiri (opsional).
+Kalau tidak memakai DMG di atas, ada dua cara memakai MenoClipper dari source: **jalankan lewat browser** (disarankan, paling ringan) atau **bangun app `.app`** sendiri (opsional).
 
 ### Jalankan lewat browser (disarankan)
 
@@ -112,7 +118,8 @@ Isi bundle: frontend Next.js standalone, backend FastAPI, runtime Python 3.11 + 
 
 Catatan:
 
-- **Jangan bagikan `.app` hasil build.** File pengaturan — termasuk API key yang sudah Anda isi — ikut tersimpan di dalam bundle. Bagikan source-nya saja, biarkan penerima membangun dan memasukkan key sendiri.
+- File pengaturan — termasuk API key — **tidak ikut** ke dalam bundle. App menyimpannya di `~/Library/Application Support/MenoClipper/`, jadi pengaturan tetap ada setelah build ulang dan `.app` aman dibagikan.
+- Membuat DMG untuk dibagikan: `./scripts/make_dmg.sh` (menolak berjalan kalau bundle masih memuat file pengaturan).
 - Ditandatangani dengan sertifikat self-signed lokal (`scripts/make_signing_cert.sh`), **bukan** Developer ID, dan tidak di-notarize. Di Mac lain: klik kanan → Open.
 - Dibangun untuk arsitektur mesin yang menjalankan build-nya.
 - Memakai port 8000 dan 3000.
@@ -244,6 +251,7 @@ Editor gaya lengkap hanya ada di `/analyze`; `/obs` memakai 8 template ini apa a
 | `MENOCLIPPER_FFMPEG` / `MENOCLIPPER_FFPROBE` | `~/bin/ffmpeg-ass/…` atau PATH | Lokasi binary ffmpeg/ffprobe |
 | `MENOCLIPPER_DATA` | folder `data/` proyek | Folder data pengguna (bundle) |
 | `MENOCLIPPER_SETTINGS` | `backend/output_settings.json` | File pengaturan folder simpan |
+| `MENOCLIPPER_USER_SETTINGS` | folder `backend/` | Folder file pengaturan AI & transkripsi (API key). App bundle menyetelnya ke `~/Library/Application Support/MenoClipper` |
 
 ### Endpoint utama
 
@@ -284,7 +292,7 @@ Lainnya       GET  /api/projects · DELETE /api/projects/{job_id}
 - **Football** tidak memakai model pengenalan aksi; bobot skornya belum dikalibrasi dan smart crop-nya bersifat eksperimental.
 - ScreenCaptureKit hanya mengirim frame saat konten berubah, jadi frame rate rekaman mengikuti isi window. Sesi rekaman hilang kalau backend restart (file di disk aman).
 - Pratinjau caption di browser adalah perkiraan; hasil sebenarnya dirender libass.
-- Uji otomatis masih minim — hanya `scripts/selfcheck_subtitle_ai.py`. Selebihnya diuji manual.
+- Uji otomatis masih minim — hanya `scripts/selfcheck_subtitle_ai.py` dan `scripts/selfcheck_settings_location.py`. Selebihnya diuji manual.
 - Halaman `/settings` baru menyimpan preferensi di browser dan belum diterapkan ke render.
 
 ## Struktur proyek
@@ -300,11 +308,12 @@ backend/            FastAPI
   screen_capture.py + window_capture.swift   rekam window (ScreenCaptureKit)
   obs_recordings.py daftar rekaman OBS, potong, geser audio
   football_*.py     pipeline Football Highlights
-  savedir.py        folder output
+  savedir.py        folder output · appenv.py lokasi pengaturan milik pengguna
 frontend/app/       Next.js 15 (React 19, JavaScript)
   page.js beranda · analyze/ hasil + caption editor · obs/ rekaman layar
   football/ · settings/ · useModal.js
-scripts/            build_app.sh · launcher.swift · slim_venv.py · bundle_ffprobe.py · make_signing_cert.sh
+scripts/            build_app.sh · make_dmg.sh · launcher.swift · slim_venv.py · bundle_ffprobe.py
+                    make_signing_cert.sh · third_party_notices.py · selfcheck_*.py
 docs/superpowers/   spec dan rencana implementasi fitur
 PROGRESS.md         log kerja: yang selesai & teruji, yang tertunda, kendala
 ```
@@ -312,7 +321,8 @@ PROGRESS.md         log kerja: yang selesai & teruji, yang tertunda, kendala
 Uji cepat tanpa jaringan:
 
 ```bash
-.venv/bin/python scripts/selfcheck_subtitle_ai.py     # → OK
+.venv/bin/python scripts/selfcheck_subtitle_ai.py          # → OK
+.venv/bin/python scripts/selfcheck_settings_location.py    # → OK
 ```
 
 ## Catatan pemakaian
