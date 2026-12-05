@@ -27,6 +27,7 @@ try:
     from . import badge
     from . import captions
     from . import savedir
+    from . import subtitle_ai
     from . import transcription
 except ImportError:  # dijalankan dari folder backend/
     import ai_scoring
@@ -37,6 +38,7 @@ except ImportError:  # dijalankan dari folder backend/
     import badge
     import captions
     import savedir
+    import subtitle_ai
     import transcription
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1828,6 +1830,73 @@ def generate_clip_ai_title(req: AITitleRequest):
         "clip_index": req.clip_index,
         "title": title,
         "hashtags": tags,
+    }
+
+
+class CorrectCaptionsRequest(BaseModel):
+    segments: list[dict]
+    offset: int = 0
+    batch_size: int = subtitle_ai.BATCH_SIZE
+
+
+@app.post("/api/correct-captions/{job_id}")
+def correct_captions(job_id: str, req: CorrectCaptionsRequest):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", job_id):
+        raise HTTPException(status_code=400, detail="Job ID tidak valid.")
+
+    analysis_file = VIDEOS / job_id / "analysis.json"
+    if not analysis_file.is_file():
+        raise HTTPException(status_code=404, detail="Data analisis tidak ditemukan.")
+    try:
+        meta = json.loads(analysis_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="Data analisis tidak dapat dibaca.")
+
+    segments = []
+    for item in req.segments:
+        try:
+            start = float(item.get("start"))
+            end = float(item.get("end"))
+        except (TypeError, ValueError, AttributeError):
+            raise HTTPException(status_code=400, detail="Segmen subtitle tidak valid.")
+        segments.append({"start": start, "end": end, "text": str(item.get("text", ""))})
+    if not segments:
+        raise HTTPException(status_code=422, detail="Belum ada subtitle untuk diperbaiki.")
+
+    settings = ai_scoring.load_settings()
+    if not settings.get("enabled") or not settings.get("api_key"):
+        raise HTTPException(
+            status_code=503,
+            detail="AI belum aktif atau API key belum dikonfigurasi.",
+        )
+
+    total = len(segments)
+    offset = max(0, min(int(req.offset), total))
+    batch_size = max(1, min(int(req.batch_size), 80))
+    batch = segments[offset:offset + batch_size]
+    try:
+        texts, changed = subtitle_ai.correct_batch(batch, settings)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    for segment, text in zip(batch, texts):
+        segment["text"] = text
+
+    meta["segments"] = segments
+    temp_file = analysis_file.with_suffix(".json.tmp")
+    try:
+        temp_file.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp_file.replace(analysis_file)
+    except OSError:
+        raise HTTPException(status_code=500, detail="Gagal menyimpan subtitle yang sudah diperbaiki.")
+
+    next_offset = offset + len(batch)
+    return {
+        "segments": segments,
+        "offset": offset,
+        "next_offset": next_offset,
+        "total": total,
+        "changed": changed,
+        "done": next_offset >= total,
     }
 
 @app.get("/api/analysis/{job_id}")

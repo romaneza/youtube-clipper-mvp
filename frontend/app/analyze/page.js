@@ -148,6 +148,8 @@ export default function AnalyzePage() {
   const [reanalyzeError, setReanalyzeError] = useState("");
   const [captionSearch, setCaptionSearch] = useState("");
   const [activeCaptionClipIndex, setActiveCaptionClipIndex] = useState(0);
+  const [captionAiBusy, setCaptionAiBusy] = useState(false);
+  const [captionAiStatus, setCaptionAiStatus] = useState("");
   const [aiTitleBusyIndex, setAiTitleBusyIndex] = useState(null);
   const [layoutPreviewSrc, setLayoutPreviewSrc] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
@@ -611,6 +613,58 @@ export default function AnalyzePage() {
 
   function deleteCaption(index) {
     setCaptions((current) => current.filter((_, i) => i !== index));
+  }
+
+  // Koreksi AI per batch; timestamp dan jumlah segmen tidak berubah.
+  async function correctCaptionsWithAi() {
+    if (captionAiBusy || !jobId || captions.length === 0) return;
+    setCaptionAiBusy(true);
+    setCaptionAiStatus("Menyiapkan koreksi…");
+    let segments = captions;
+    let offset = 0;
+    let total = captions.length;
+    let changed = 0;
+    try {
+      while (offset < total) {
+        setCaptionAiStatus(`Memperbaiki subtitle… ${offset}/${total}`);
+        const response = await fetch(
+          `${API}/api/correct-captions/${encodeURIComponent(jobId)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ segments, offset }),
+          }
+        );
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(json.detail || "Gagal memperbaiki subtitle.");
+        if (!Array.isArray(json.segments)) {
+          throw new Error("Respons koreksi subtitle tidak valid.");
+        }
+        segments = json.segments;
+        total = Number(json.total) || segments.length;
+        changed += Number(json.changed) || 0;
+        const next = Number(json.next_offset) || 0;
+        if (next <= offset) break;
+        offset = next;
+        setCaptions(
+          segments.map((segment) => ({
+            start: Number(segment.start || 0),
+            end: Number(segment.end || 0),
+            text: segment.text || "",
+          }))
+        );
+      }
+      setData((current) => (current ? { ...current, segments } : current));
+      setCaptionAiStatus(
+        changed > 0
+          ? `${changed} subtitle diperbaiki.`
+          : "Tidak ada subtitle yang perlu diperbaiki."
+      );
+    } catch (err) {
+      setCaptionAiStatus(err.message || "Gagal memperbaiki subtitle.");
+    } finally {
+      setCaptionAiBusy(false);
+    }
   }
 
   function clipOutputName(clip) {
@@ -1278,9 +1332,18 @@ ${hashtagsForClip(clip)}`,
                   <span className="resultEyebrow">02 / EDIT</span>
                   <h2>Caption Editor</h2>
                 </div>
-                <button className="resultButton" onClick={addCaption}>
-                  + Add caption
-                </button>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    className="resultButton"
+                    onClick={correctCaptionsWithAi}
+                    disabled={captionAiBusy || captions.length === 0}
+                  >
+                    {captionAiBusy ? "Memperbaiki…" : "Perbaiki subtitle (AI)"}
+                  </button>
+                  <button className="resultButton" onClick={addCaption}>
+                    + Add caption
+                  </button>
+                </div>
               </div>
 
               <div className="captionEditorToolbar">
@@ -1307,6 +1370,12 @@ ${hashtagsForClip(clip)}`,
                   {captions.length} subtitles
                 </span>
               </div>
+
+              {captionAiStatus && (
+                <p role="status" style={{ margin: "8px 0 0", fontSize: 12, color: "#9aa3b5" }}>
+                  {captionAiStatus}
+                </p>
+              )}
 
               <div className="captionEditorWorkspace">
                 <nav className="captionClipNav" aria-label="Video clips">
