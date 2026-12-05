@@ -1,6 +1,6 @@
 # MenoClipper ✂️
 
-Aplikasi **pemotong klip video** yang jalan **lokal di Mac**. Tempel URL YouTube atau unggah video sendiri, Whisper membuat transkrip bergaris waktu, AI memilih momen yang paling layak dipotong, lalu FFmpeg merender video vertikal **9:16** dengan caption yang dibakar ke dalam video.
+Aplikasi **pemotong klip video** yang jalan **lokal di Mac**. Tempel URL YouTube atau unggah video sendiri, Whisper membuat transkrip bergaris waktu, AI memilih momen yang paling layak dipotong, lalu FFmpeg merender video vertikal **9:16** dengan caption yang dibakar ke dalam video. Antarmukanya berupa halaman web lokal yang dibuka di browser — semua proses tetap berjalan di komputer sendiri.
 
 > *Local-first clipping studio for podcasts, streams and football matches on macOS — Python + Next.js. AI is optional; nothing is uploaded anywhere you did not configure.*
 
@@ -30,7 +30,7 @@ Output: MP4 **H.264 + AAC**, **1080×1920 (vertikal)**, CRF 20, `+faststart`.
 - 🖼 **8 layout 9:16** — termasuk editor area drag + resize, deteksi facecam otomatis, dan **Mediashare otomatis** yang melacak jendela PiP yang berpindah-pindah.
 - 📁 **Simpan ke folder** — hasil render bisa disalin otomatis ke folder pilihan (dialog bawaan macOS).
 - 🕘 **Recent Projects** — proyek podcast dan football bisa dibuka lagi dari beranda.
-- 📦 **App `.app`** — hidup sebagai ikon di menu bar, UI terbuka di browser. Tidak perlu terminal.
+- 📦 **App `.app` (opsional)** — kalau tidak mau memakai terminal: hidup sebagai ikon di menu bar, UI tetap terbuka di browser.
 
 ## Alur kerja
 
@@ -69,7 +69,11 @@ cd ..
 
 Model Whisper diunduh otomatis saat pertama dipakai ke `~/.cache/whisper`.
 
-### Jalankan (mode pengembangan)
+Belum ada installer siap unduh, jadi ada dua cara memakai MenoClipper: **jalankan lewat browser** (disarankan, paling ringan) atau **bangun app `.app`** sendiri (opsional).
+
+### Jalankan lewat browser (disarankan)
+
+UI MenoClipper adalah halaman web lokal. Cara ini paling ringan: tidak perlu membangun `.app` — cukup jalankan backend dan frontend, lalu buka di browser.
 
 Terminal 1 — backend di `127.0.0.1:8000`:
 
@@ -85,9 +89,11 @@ cd frontend
 npm run dev
 ```
 
-Buka http://localhost:3000. Setelah mengubah file Python, restart uvicorn; setelah mengubah JS/CSS, `npm run build` bila memakai `npm start`.
+Buka http://localhost:3000. Berhenti dengan `Ctrl+C` di kedua terminal. (Untuk pengembangan: `next dev` memuat ulang otomatis saat file JS/CSS berubah; kalau file Python berubah, restart uvicorn.)
 
-### Bangun app macOS
+### (Opsional) Bangun app macOS
+
+Kalau ingin menjalankan MenoClipper tanpa terminal:
 
 ```bash
 ./scripts/build_app.sh        # ±9 menit → dist/MenoClipper.app
@@ -106,6 +112,7 @@ Isi bundle: frontend Next.js standalone, backend FastAPI, runtime Python 3.11 + 
 
 Catatan:
 
+- **Jangan bagikan `.app` hasil build.** File pengaturan — termasuk API key yang sudah Anda isi — ikut tersimpan di dalam bundle. Bagikan source-nya saja, biarkan penerima membangun dan memasukkan key sendiri.
 - Ditandatangani dengan sertifikat self-signed lokal (`scripts/make_signing_cert.sh`), **bukan** Developer ID, dan tidak di-notarize. Di Mac lain: klik kanan → Open.
 - Dibangun untuk arsitektur mesin yang menjalankan build-nya.
 - Memakai port 8000 dan 3000.
