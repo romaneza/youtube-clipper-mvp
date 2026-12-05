@@ -388,9 +388,23 @@ mengubah apa pun.
 - README: bagian **5. Gaming** (Pemakaian), butir Fitur, catatan di tabel layout, dan dua keterbatasan
   (jendela vertikal gameplay; editor Reaction custom `/obs` baru diuji lewat API). Bagian setelahnya
   bergeser ke 6 & 7.
-- **Catatan:** perubahan ini ada di sumber dan sudah masuk ke `dist/MenoClipper.app` yang dibangun
-  ulang 6 Desember 2026 (bundle ditukar saat app idle, `Server siap.` 15 detik). DMG rilis v1.0.0
-  yang sudah terbit **belum** memuatnya — perlu DMG + rilis baru kalau mau disamakan.
+- **Catatan:** perubahan ini sudah masuk ke bundle dan DMG rilis v1.0.1 — lihat 2.26.
+
+
+### 2.26 Rilis v1.0.1 (6 Desember 2026)
+- Versi app kini dari satu tempat: `VERSION`/`BUILD` di `scripts/build_app.sh` (dulu angka `1.0.0`
+  tertanam di blok Info.plist). Naikkan keduanya tiap rilis; `make_dmg.sh` membaca versinya dari
+  Info.plist untuk nama berkas DMG.
+- Bundle dibangun ulang dengan versi **1.0.1** dan ditukar saat app idle (`Server siap.` 24 detik,
+  endpoint 200). Saat diverifikasi: berkas backend di bundle identik dengan sumber, chunk beranda
+  memuat peta preset, tanpa file pengaturan, tanpa `.DS_Store`, tanda tangan valid, dan
+  `verify_relocatable.sh` → OK.
+- DMG: `dist/MenoClipper-1.0.1-macos-x64.dmg` — 480 MB (503.751.760 byte), SHA-256
+  `f3dc11a9838a7ed893720e737ef6116362db4377ed1cde0bd55dd6d7fb06e969`. `verify_dmg.py` → OK (isi
+  volume, `defaults.json` kosong, notis lisensi, tanda tangan, tanpa berkas terlarang, nilai key → 0,
+  path folder rumah → 0). Versi di dalam DMG 1.0.1 (build 2), `Cara memasang.txt` menyebut 1.0.1.
+- Diterbitkan sebagai GitHub Release **v1.0.1** (tag di `fb462ad`). Rilis v1.0.0 tetap ada.
+- DMG 1.0.0 lama masih ada di `dist/`; boleh dihapus kapan saja — yang dibagikan sudah 1.0.1.
 
 
 ---
