@@ -49,7 +49,7 @@ RENDERS = DATA / "renders"
 for p in (VIDEOS, RENDERS):
     p.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="YouTube Clipper MVP")
+app = FastAPI(title="MenoClipper")
 app.add_middleware(
     CORSMiddleware,
     # localhost dan 127.0.0.1 diperlakukan sama: dev server memakai localhost,
