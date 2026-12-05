@@ -377,12 +377,20 @@ mengubah apa pun.
   menyetel layout awalnya. Setelah itu pilihan layout tetap milik pengguna; proyek lama (tanpa
   `?preset=`) tetap mulai dari `center` seperti sebelumnya.
 - Diuji: 15 kasus fungsi murni (`presetLayout`/`initialLayout`, termasuk nilai kosong dan kunci
-  prototipe) → OK; `next build` → OK tanpa peringatan lint.
+  prototipe) → OK; `next build` → OK tanpa peringatan lint. Lalu diuji nyata di browser terhadap app
+  yang sudah dibangun ulang, memakai proyek `7edac97662` (20 klip):
+  - `/analyze?job_id=…&preset=gaming` → layout terpilih **gaming_split**;
+  - `…&preset=gaming-full` → **gaming_overlay**;
+  - tanpa `preset` atau `preset=podcast` → **center** (perilaku lama);
+  - dari beranda, klik proyek ber-preset `gaming` → URL `/analyze?job_id=…&preset=gaming`; proyek
+    ber-preset `podcast` → tanpa parameter `preset`.
+  Data proyek uji disisipkan ke `localStorage` hanya selama pengujian dan sudah dibersihkan lagi.
 - README: bagian **5. Gaming** (Pemakaian), butir Fitur, catatan di tabel layout, dan dua keterbatasan
   (jendela vertikal gameplay; editor Reaction custom `/obs` baru diuji lewat API). Bagian setelahnya
   bergeser ke 6 & 7.
-- **Catatan:** perubahan ini ada di sumber, dan bundle `dist/MenoClipper.app` perlu dibangun ulang
-  agar ikut terbawa — begitu pula DMG rilis v1.0.0 yang sudah terbit.
+- **Catatan:** perubahan ini ada di sumber dan sudah masuk ke `dist/MenoClipper.app` yang dibangun
+  ulang 6 Desember 2026 (bundle ditukar saat app idle, `Server siap.` 15 detik). DMG rilis v1.0.0
+  yang sudah terbit **belum** memuatnya — perlu DMG + rilis baru kalau mau disamakan.
 
 
 ---
