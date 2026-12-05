@@ -120,6 +120,8 @@ Catatan:
 
 - File pengaturan — termasuk API key — **tidak ikut** ke dalam bundle. App menyimpannya di `~/Library/Application Support/MenoClipper/`, jadi pengaturan tetap ada setelah build ulang dan `.app` aman dibagikan.
 - Membuat DMG untuk dibagikan: `./scripts/make_dmg.sh` (menolak berjalan kalau bundle masih memuat file pengaturan).
+- Build gagal kalau file pengaturan sempat ikut ke bundle, jadi `.app` hasil build tidak membawa API key.
+- Bundle yang sedang dijalankan tidak perlu ditutup untuk membangun ulang: `MENOCLIPPER_APP_PATH=dist/MenoClipper-baru.app ./scripts/build_app.sh`, lalu ganti bundlenya setelah keluar dari app.
 - Ditandatangani dengan sertifikat self-signed lokal (`scripts/make_signing_cert.sh`), **bukan** Developer ID, dan tidak di-notarize. Di Mac lain: klik kanan → Open.
 - Dibangun untuk arsitektur mesin yang menjalankan build-nya.
 - Memakai port 8000 dan 3000.
@@ -292,7 +294,7 @@ Lainnya       GET  /api/projects · DELETE /api/projects/{job_id}
 - **Football** tidak memakai model pengenalan aksi; bobot skornya belum dikalibrasi dan smart crop-nya bersifat eksperimental.
 - ScreenCaptureKit hanya mengirim frame saat konten berubah, jadi frame rate rekaman mengikuti isi window. Sesi rekaman hilang kalau backend restart (file di disk aman).
 - Pratinjau caption di browser adalah perkiraan; hasil sebenarnya dirender libass.
-- Uji otomatis masih minim — hanya `scripts/selfcheck_subtitle_ai.py` dan `scripts/selfcheck_settings_location.py`. Selebihnya diuji manual.
+- Uji otomatis masih minim — hanya skrip `scripts/selfcheck_*` (koreksi subtitle, lokasi pengaturan, pemeriksa HTTP launcher). Selebihnya diuji manual.
 - Halaman `/settings` baru menyimpan preferensi di browser dan belum diterapkan ke render.
 
 ## Struktur proyek
@@ -312,8 +314,8 @@ backend/            FastAPI
 frontend/app/       Next.js 15 (React 19, JavaScript)
   page.js beranda · analyze/ hasil + caption editor · obs/ rekaman layar
   football/ · settings/ · useModal.js
-scripts/            build_app.sh · make_dmg.sh · launcher.swift · slim_venv.py · bundle_ffprobe.py
-                    make_signing_cert.sh · third_party_notices.py · selfcheck_*.py
+scripts/            build_app.sh · make_dmg.sh · launcher.swift + launcher_http.swift + main.swift
+                    slim_venv.py · bundle_ffprobe.py · make_signing_cert.sh · third_party_notices.py · selfcheck_*
 docs/superpowers/   spec dan rencana implementasi fitur
 PROGRESS.md         log kerja: yang selesai & teruji, yang tertunda, kendala
 ```
@@ -323,6 +325,11 @@ Uji cepat tanpa jaringan:
 ```bash
 .venv/bin/python scripts/selfcheck_subtitle_ai.py          # → OK
 .venv/bin/python scripts/selfcheck_settings_location.py    # → OK
+./scripts/selfcheck_launcher_http.sh                       # → OK
+./scripts/selfcheck_launcher_dirs.sh                       # → OK
+```
+
+Dua yang terakhir butuh Xcode Command Line Tools (mengompilasi kode launcher).
 ```
 
 ## Catatan pemakaian
@@ -332,3 +339,5 @@ Gunakan hanya video yang Anda miliki atau punya izin untuk mengunduh dan mengedi
 ## Lisensi
 
 MIT — lihat [LICENSE](LICENSE).
+
+App `.app` dan DMG juga membawa komponen pihak ketiga dengan lisensinya masing-masing (FFmpeg/ffprobe berlisensi GPL, Python, Node.js, dan paket Python pendukung). Daftarnya ada di `MenoClipper.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`, dibuat oleh `scripts/make_dmg.sh`.
