@@ -2,7 +2,7 @@
 
 Aplikasi **pemotong klip video** yang jalan **lokal di Mac**. Tempel URL YouTube atau unggah video sendiri, Whisper membuat transkrip bergaris waktu, AI memilih momen yang paling layak dipotong, lalu FFmpeg merender video vertikal **9:16** dengan caption yang dibakar ke dalam video. Antarmukanya berupa halaman web lokal yang dibuka di browser — semua proses tetap berjalan di komputer sendiri.
 
-> *Local-first clipping studio for podcasts, streams and football matches on macOS — Python + Next.js. AI is optional; nothing is uploaded anywhere you did not configure.*
+> *Local-first clipping studio for podcasts, gameplay, streams and football matches on macOS — Python + Next.js. AI is optional; nothing is uploaded anywhere you did not configure.*
 
 Output: MP4 **H.264 + AAC**, **1080×1920 (vertikal)**, CRF 20, `+faststart`.
 
@@ -28,6 +28,7 @@ Setelah dibuka, MenoClipper hidup sebagai ikon **M** di menu bar dan UI-nya terb
 - 🎙 **Podcast Clips** — dari URL YouTube atau file lokal (`.mp4 .mov .mkv .webm .avi .m4v`, tanpa batas ukuran). Transkrip → kandidat klip → nilai → render.
 - ⚽ **Football Highlights** — mencari momen penting dari suara penonton, peluit, kata kunci komentator, dan perubahan skor di papan skor. Rangkuman pertandingan 16:9 atau klip 9:16.
 - 🖥 **Rekam layar** — rekam satu window langsung dari aplikasi (ScreenCaptureKit), atau pakai rekaman OBS yang sudah ada.
+- 🎮 **Gaming (gameplay + facecam)** — gameplay di atas + facecam di bawah, gameplay penuh + facecam kecil di pojok, atau atur areanya sendiri lewat editor drag. Facecam dideteksi otomatis dari video, dan caption diletakkan di area gameplay supaya tidak menutupi facecam.
 - 🧠 **Skor klip dari AI** — lima dimensi viral (hook, puncak emosi, kejelasan mandiri, pemicu share, nilai tonton ulang), skala 0–100. Tanpa AI: formula lokal A–G.
 - ⚖️ **Juri lintas batch** — satu panggilan tambahan membandingkan para finalis secara langsung, supaya klip dari batch berbeda bisa diurutkan.
 - ✂️ **Batas klip yang tuntas** — klip tidak boleh berakhir menggantung di tengah kalimat, awal yang terlanjur di tengah pikiran digeser mundur, dan akhir diperpanjang kalau klimaksnya tepat di depan.
@@ -166,7 +167,35 @@ Tab **Transkripsi**: **Lokal (di komputer)** dengan openai-whisper, atau **API (
 
 Kalau audio bergeser secara tetap sepanjang rekaman, isi **Geser audio (detik)** lalu simpan.
 
-### 5. Football Highlights
+### 5. Gaming (gameplay + facecam)
+
+Untuk video gameplay yang ada facecam-nya. Analisis klipnya sama seperti Podcast Clips; layout gameplay dipilih di halaman hasil, panel **Export Settings** → **Layout**:
+
+| Layout | Hasil |
+|---|---|
+| **Gaming — Gameplay 70 / Facecam 30** | Gameplay di atas (70% tinggi video), facecam di bawah |
+| **Gaming — Gameplay Penuh + Facecam Kecil** | Gameplay memenuhi bingkai 9:16, facecam kecil melayang di pojok kanan bawah |
+| **Gaming — Custom (atur manual)** | Area gameplay dan facecam ditentukan sendiri, rasio 60:40 / 65:35 / 70:30 |
+
+**Deteksi facecam** — dipakai dua layout pertama. Di **Lokasi facecam** pilih **Auto-detect (disarankan)**: saat render, MenoClipper mengambil beberapa frame dari klip dan mencari wajah yang diam di sudut yang sama — wajah di dalam game bergerak, wajah webcam tidak. Kalau tidak ketemu, dipakai perkiraan pojok kanan bawah.
+
+- **Ukuran facecam** — Kecil / Normal / Besar / Sangat besar. Perbesar kalau kepala terpotong.
+- **Deteksi Facecam** — memeriksa klip yang sedang dipilih dan menampilkan pratinjau dengan kotak hijau beserta tingkat kepercayaannya. Render tetap mendeteksi sendiri; tombol ini untuk memastikan.
+- **Manual — pojok …** — kalau deteksi meleset, pilih sendiri pojok facecam.
+
+**Editor Custom.** Pilih layout Custom — editor terbuka otomatis kalau areanya belum pernah diatur; kalau sudah pernah, tekan **Atur Posisi Facecam dan Gameplay**:
+
+1. Geser penggeser waktu — atau **⏪ 5s** / **5s ⏩** — ke frame tempat facecam terlihat jelas.
+2. Tekan **Deteksi Facecam Otomatis** untuk memasang kotak facecam, atau seret langsung kotak **hijau** (gameplay) dan **pink** (facecam).
+3. Ubah ukurannya lewat titik `↘` di pojok kotak, atau lewat penggeser **Skala**.
+4. Pilih rasio di **Preset Cepat**, lalu **Tukar** kalau mau facecam di atas; **Preview Output** menunjukkan susunannya.
+5. Tekan **Selesai**. Aturan areanya diingat per proyek, jadi tidak perlu diatur ulang untuk klip lain di proyek yang sama.
+
+Bentuk kotaknya dikunci mengikuti kotak tujuan di video 9:16, jadi gambar tidak pernah terdistorsi — isinya dipotong, bukan diregangkan.
+
+Gameplay 16:9 tidak muat utuh di bingkai 9:16. Pada dua layout pertama, gameplay diambil sebagai jendela vertikal dari tengah video dan digeser otomatis kalau menabrak facecam; posisinya tidak bisa digeser manual — pakai **Gaming — Custom** untuk itu. Di `/obs`, editor yang sama tersedia sebagai layout **Reaction custom**.
+
+### 6. Football Highlights
 
 1. Di beranda pilih **⚽ Football Highlights**, masukkan URL atau unggah video pertandingan.
 2. Pilih mode (**strict / balanced / many**), jumlah klip maksimal (sampai 40), sensitivitas, transkripsi komentator (puncak saja atau sepanjang pertandingan), bahasa (id / en / otomatis), dan area papan skor (otomatis atau manual).
@@ -176,7 +205,7 @@ Kalau audio bergeser secara tetap sepanjang rekaman, isi **Geser audio (detik)**
 
 Membaca angka di papan skor memakai OCR — butuh `tesseract` (`brew install tesseract`); tanpa itu pencarian skor lewat papan skor dilewati.
 
-### 6. Simpan hasil dan proyek
+### 7. Simpan hasil dan proyek
 
 - **Simpan ke folder** menyalin file hasil render yang sedang ditampilkan ke folder pilihan. Foldernya harus absolut dan berada di dalam Home atau di `/Volumes`. Gagal menyalin tidak membatalkan render.
 - **Recent Projects** menampilkan 50 proyek terbaru (podcast dan football). Menghapus proyek menghapus folder dan render-nya, tetapi tidak salinan yang sudah Anda simpan ke folder sendiri.
@@ -215,9 +244,9 @@ Formula lokal A–G tetap memilih klip, dan catatan di halaman hasil menyebut mo
 | `blur_landscape` | Landscape + Background Blur | `/analyze`, `/obs` | Video utuh di tengah, latar diburamkan |
 | `multicam_auto` | Podcast — Multi-Kamera (otomatis) | `/analyze`, `/obs` | 1 orang: crop ke wajah; 2+ orang / shot lebar: landscape + blur |
 | `split_two` | Podcast — Split 2 Speaker | `/analyze`, `/obs` | Dua orang atas/bawah, posisi tetap |
-| `gaming_split` | Gaming — Gameplay 70 / Facecam 30 | `/analyze` | |
-| `gaming_overlay` | Gaming — Gameplay Penuh + Facecam Kecil | `/analyze` | |
-| `gaming_custom` | Gaming — Custom / Reaction custom | `/analyze`, `/obs` | Editor drag + resize, rasio 70:30 / 65:35 / 60:40, deteksi facecam otomatis |
+| `gaming_split` | Gaming — Gameplay 70 / Facecam 30 | `/analyze` | Gameplay di atas (70% tinggi), facecam di bawah; deteksi facecam otomatis |
+| `gaming_overlay` | Gaming — Gameplay Penuh + Facecam Kecil | `/analyze` | Facecam kecil di pojok kanan bawah, atas gameplay penuh |
+| `gaming_custom` | Gaming — Custom / Reaction custom | `/analyze`, `/obs` | Editor drag + resize, rasio 60:40 / 65:35 / 70:30, bisa ditukar (facecam di atas), deteksi facecam otomatis |
 | `media_share` | Mediashare | `/obs` | Video yang ditonton utuh di atas, reaksi di bawah (rasio 30:70 – 60:40) |
 | `media_share_auto` | Mediashare otomatis | `/obs` | Jendela PiP dilacak per segmen; cek tiap 1 / 2 / 3 detik |
 
@@ -294,6 +323,8 @@ Lainnya       GET  /api/projects · DELETE /api/projects/{job_id}
 - AI tidak dicoba ulang saat `401/403/404/429` — periksa key/kuota di Pengaturan AI.
 - **Mediashare otomatis** bergantung pada tepi jendela PiP yang stabil; PiP tanpa tepi jelas atau sangat kecil bisa terlewat (UI menandainya, dan render jatuh ke area manual).
 - **Deteksi wajah/facecam** bisa tertipu wajah di dalam video yang ditonton. Untuk kontrol penuh, pakai layout custom.
+- **Layout Gaming** memotong gameplay ke jendela vertikal — gameplay 16:9 tidak muat utuh di 9:16, dan pada dua layout otomatis posisi jendelanya tidak bisa digeser manual. Pakai **Gaming — Custom** untuk mengaturnya sendiri.
+- Editor **Reaction custom** di `/obs` baru diuji lewat API; menyeret area langsung di browser belum diuji end-to-end.
 - **Football** tidak memakai model pengenalan aksi; bobot skornya belum dikalibrasi dan smart crop-nya bersifat eksperimental.
 - ScreenCaptureKit hanya mengirim frame saat konten berubah, jadi frame rate rekaman mengikuti isi window. Sesi rekaman hilang kalau backend restart (file di disk aman).
 - Pratinjau caption di browser adalah perkiraan; hasil sebenarnya dirender libass.
