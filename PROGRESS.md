@@ -1,7 +1,7 @@
 # PROGRESS — MenoClipper / YouTube Clipper MVP
 
-Terakhir diperbarui: 8 November 2026 (perbaikan PTS otomatis saat daftar rekaman dibuka, 2.16)
-Repo: `/Applications/youtube-clipper-mvp`
+Terakhir diperbarui: 5 Desember 2026 (koreksi subtitle dengan AI di 2.19; repo dibersihkan sebelum dipublikasikan)
+Repo: `/Applications/youtube-clipper-mvp` — branch `main`; riwayat lengkap perubahan ada di `git log`
 
 ---
 
@@ -250,6 +250,45 @@ Perbaikan:
 - **Tidak bisa dipulihkan:** 12 rekaman lama di `data/captures` sudah telanjur distempel 30 fps.
   Bisa diretime (stretch video ke durasi audio) kalau perlu, tapi frame yang hilang tidak kembali.
 
+### 2.18 Upload tanpa batas ukuran
+- `MAX_UPLOAD_MB` default `0` (tanpa batas); masih bisa dibatasi lewat environment variable
+  (`MAX_UPLOAD_MB=4096`). `receive_upload` melewati pemeriksaan ukuran saat 0.
+- Frontend mengikuti: `validateVideoFile` melewati pemeriksaan ukuran saat `max_mb` 0, dan teks
+  "Maksimal N MB" hanya tampil bila ada batas.
+- Pemakaian nyata: `POST /api/analyze-upload` pernah gagal 500 satu kali di log (penyebab tidak
+  tercatat, belum didiagnosis); dua panggilan lain berhasil.
+
+### 2.19 Koreksi subtitle dengan AI di Caption Editor
+- Tombol **"Perbaiki subtitle (AI)"** di header Caption Editor (`/analyze`), dengan baris status
+  progres. Tidak berjalan otomatis saat analisis.
+- `backend/subtitle_ai.py`: `correct_batch()` mengirim satu batch (40 segmen) ke
+  `ai_scoring.request_ai`; `apply_batch()` memvalidasi jawaban. Hanya ejaan, tanda baca,
+  kapitalisasi, dan nama/istilah yang diperbaiki — tidak menerjemahkan.
+- `POST /api/correct-captions/{job_id}`: membaca/menulis `analysis.json` secara atomik, mengembalikan
+  daftar segmen penuh + `next_offset`. AI nonaktif atau tanpa key → 503; jawaban AI rusak → 502.
+- Jaminan: timestamp dan jumlah segmen tidak berubah. Jawaban yang tidak lolos validasi (id tidak
+  dikenal, teks kosong, membengkak > 3× panjang asli, bukan JSON) memakai teks asli.
+- Uji: `scripts/selfcheck_subtitle_ai.py` → OK (tanpa jaringan). Di log app: 3 batch 200 lalu 1 batch
+  502 (jawaban AI tidak valid atau penyedia gagal; data lama utuh). Belum ada bukti satu putaran penuh
+  selesai sampai `done`.
+- Spec dan rencana: `docs/superpowers/` (checklist di file rencana belum dicentang, meski kodenya selesai).
+- Catatan: `clip.transcript` (teks tampilan per klip) tidak ikut diperbarui; caption render memakai
+  `segments` yang dikirim frontend. Segmen tersimpan kembali hanya dengan `start`, `end`, `text`
+  (`nrg`/`nrg_peak` di `analysis.json` hilang setelah tombol dipakai — tidak berpengaruh karena
+  analisis selalu mentranskripsi ulang).
+
+### 2.20 Repo dibersihkan sebelum dipublikasikan (5 Desember 2026)
+- Riwayat git ditulis ulang: email commit diganti ke alamat noreply GitHub, dan file berikut dibuang
+  dari **semua** commit: `backend/output_settings.json`, `data/output_settings.json`,
+  `backend/bin/window_capture` (hasil compile), `frontend/app/analyze/page.js.source-position-backup`,
+  `requirements.backup.txt`. Riwayat lama tersimpan lokal di `refs/backup/pre-public-20261205`
+  (jangan di-push).
+- Itu semua kini diabaikan lewat `.gitignore`. Backend memakai nilai bawaan (`output_dir` kosong)
+  bila `output_settings.json` tidak ada, dan helper rekam layar dibangun ulang otomatis saat
+  pertama dipakai (`screen_capture.ensure_binary`), jadi clone baru tetap jalan.
+- Dua file backup yang dibuang dari git disimpan di `backups/dari-git-20261205/`.
+- Ditambahkan `LICENSE` (MIT); README ditulis ulang.
+
 
 ---
 
@@ -315,6 +354,7 @@ Focus trap, Escape, dan kunci scroll sudah ada. Belum: `aria-live` untuk status 
 |---|---|
 | `backend/main.py` | Semua endpoint, pipeline render, transkripsi (+`_enrich_energy`), `plan_clips`, `_closure_score`/`_is_boundary`/`_extend_to_payoff`, `_select_ranked_clips`, `_rank_order`, `_run_ai_stages`, `_render_recording_range`, `save_render` |
 | `backend/ai_scoring.py` | Skor AI per batch (`_score_batch`, `score_candidates`), kalibrasi prompt, `nrg` di prompt, `rerank_candidates` (juri lintas batch → `judge_rank`), koreksi transkrip, metadata viral |
+| `backend/subtitle_ai.py` | Koreksi subtitle dengan AI: prompt editor, `correct_batch`, `apply_batch` (validasi jawaban) |
 | `backend/layouts.py` | Filter graph 9:16: `talking_head`, `blur_landscape`, `split_two`, `gaming_*`, `media_share`, `_contain` |
 | `backend/mediashare.py` | Pelacakan jendela PiP mediashare (`track`, `plan`, `preview`) |
 | `backend/obs_recordings.py` | Daftar rekaman OBS + app, resolve, cut |
@@ -360,6 +400,7 @@ POST /api/obs/render                      → render 9:16 dari rekaman
 POST /api/renders/save                    → salin file render ke folder output
 GET  /api/capture/windows                 → daftar window
 POST /api/capture/start | /{id}/stop      → mulai/stop rekam
+POST /api/correct-captions/{job_id}        → koreksi subtitle satu batch dengan AI (2.19)
 ```
 
 `POST /api/obs/render` menerima: `name, start, end, caption, caption_template, layout, layout_params, language, save_copy, source_label, source_icon`.
@@ -411,13 +452,17 @@ POST /api/capture/start | /{id}/stop      → mulai/stop rekam
 8. **Bundle yang sedang berjalan tidak otomatis memakai kode baru.** Setelah `build_app.sh`, proses
    lama tetap hidup (cek `ps aux | grep MenoClipper`). Tutup lewat menu **Keluar MenoClipper** lalu
    buka lagi — jangan `pkill` node/uvicorn saat render atau build berjalan.
-9. **Status build terakhir (6 November 2026, sesi lanjutan):** `dist/MenoClipper.app` sudah memuat
-   Tier 1 + Tier 2 + Tier 3. `shasum` `backend/main.py` = `05e30d7a…`, `backend/ai_scoring.py` =
-   `1ebac50b…`, dan file di dalam bundle identik dengan sumber. App sudah dijalankan ulang
-   (backend PID baru, `curl /api/projects` → 200) dan `_closure_score`/`_enrich_energy` di venv
-   bundle terbukti ada. Jangan `pkill` saat render/build berjalan.
+9. **Status build terakhir (11 November 2026):** `dist/MenoClipper.app` memuat 2.16–2.19 dan pada
+   saat dibangun identik dengan sumber. Sejak 5 Desember 2026 sumber berubah lagi (README, LICENSE,
+   komentar di `main.py`), jadi sha tidak lagi identik — perilaku backend sama. Setelah mengubah
+   kode, bangun ulang dengan `build_app.sh`, lalu tutup lewat menu **Keluar MenoClipper** dan buka
+   lagi. Jangan `pkill` saat render/build berjalan.
 10. **Uji analisis memakai proyek nyata, bukan video baru.** `data/videos/079eb4a7ad/analysis.json`
     (6 klip, skor 84–90) adalah bukti masalah kalibrasi; `46fd435671` (skor AI 22–32) dan
     `7edac97662` (20 klip) berguna sebagai pembanding distribusi skor. Jangan hapus `analysis.json`
     proyek lama — beberapa masih menyimpan skor formula 70/30.
+11. **Repo sekarang publik.** Jangan pernah memasukkan key, path pribadi, atau file pengaturan
+    runtime (`ai_settings.json`, `transcription_settings.json`, `output_settings.json`) ke git —
+    semuanya sudah diabaikan `.gitignore`, jadi jangan memaksa dengan `git add -f`. Commit memakai
+    alamat noreply GitHub (`git config --local user.email` di repo ini).
 

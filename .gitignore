@@ -10,6 +10,10 @@ data/renders/
 backend/ai_settings.json
 backend/transcription_settings.json
 
+# pengaturan runtime milik pengguna (folder simpan hasil render)
+backend/output_settings.json
+data/output_settings.json
+
 # hasil build .app
 dist/
 .build-app/
@@ -24,7 +28,12 @@ data/captures/
 *.backup
 *.backup-*
 *.before-*
+*.source-position-backup
+*.backup.txt
 backups/
+
+# hasil compile helper rekam layar (dibangun otomatis saat pertama dipakai)
+backend/bin/
 donlot claude/
 
 # macOS
